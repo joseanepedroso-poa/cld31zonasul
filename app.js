@@ -50,7 +50,7 @@ function discussionMarkup(m, insideAccordion=false){
  if(!admin&&!published)return '';
  const questions=discussionQuestions.filter(q=>q.meeting_id===m.id);
  if(!admin&&!questions.length)return '';
- return `<section class="panel discussion-panel" aria-label="Perguntas para discussão"><div class="discussion-heading"><div>${insideAccordion?'':'<div class="eyebrow">NOSSA CONVERSA LITERÁRIA</div>'}<h3>Para conversar sobre o livro</h3></div>${admin?`<span class="discussion-visibility">${published?'Visível para o grupo':'Rascunho privado'}</span>`:''}</div>
+ return `<section class="panel discussion-panel" aria-label="Perguntas para discussão"><div class="discussion-heading"><div>${insideAccordion?'':'<div class="eyebrow">ESQUENTA LITERÁRIO</div>'}<h3>Para conversar sobre o livro</h3></div>${admin?`<span class="discussion-visibility">${published?'Visível para o grupo':'Rascunho privado'}</span>`:''}</div>
   ${admin?`<label class="discussion-switch"><input type="checkbox" data-discussion-publish="${safe(m.id)}" ${published?'checked':''} ${discussionBusy?'disabled':''}><span>Mostrar perguntas para o grupo</span></label>`:''}
   ${questions.length?`<ol class="discussion-list">${questions.map(q=>`<li><span>${safe(q.question_text)}</span>${admin?`<span class="discussion-item-actions"><button class="outline" type="button" data-discussion-edit="${safe(q.id)}">Editar</button><button class="quiet" type="button" data-discussion-delete="${safe(q.id)}">Excluir</button><span class="discussion-order-controls"><button class="outline discussion-move" type="button" data-discussion-move="${safe(q.id)}" data-direction="up" aria-label="Subir pergunta" title="Subir pergunta" ${questions[0].id===q.id?'disabled':''}>↑</button><button class="outline discussion-move" type="button" data-discussion-move="${safe(q.id)}" data-direction="down" aria-label="Descer pergunta" title="Descer pergunta" ${questions[questions.length-1].id===q.id?'disabled':''}>↓</button></span></span>`:''}</li>`).join('')}</ol>`:'<p class="muted">Nenhuma pergunta cadastrada ainda.</p>'}
   ${admin?`<form class="discussion-form" data-discussion-form="${safe(m.id)}"><label>Nova pergunta ou provocação literária<textarea name="question" rows="2" maxlength="600" placeholder="Que tema ou personagem você gostaria de discutir?" required></textarea></label><button type="submit" class="outline" ${discussionBusy?'disabled':''}>+ Adicionar pergunta</button></form>`:''}</section>`;
@@ -236,8 +236,8 @@ function readingBookId(){
 }
 function bookStatus(b){
  if(!b)return '';
- if(b.id===readingBookId())return '<span class="reading-status" aria-label="Livro em leitura pelo grupo">◉ Em leitura</span>';
- return meetingBookWasRead(b)?'<span class="read-status">✓ Lido pelo grupo</span>':'';
+ if(b.id===readingBookId())return '<span class="reading-status" aria-label="Livro em leitura pelo grupo">◉ Estamos lendo</span>';
+ return meetingBookWasRead(b)?'<span class="read-status">✓ Já lemos juntas</span>':'';
 }
 function bookForParticipant(p){return books.find(b=>b.id===p?.suggested_book_id)}
 function coverUrl(book){
@@ -275,7 +275,7 @@ function renderParticipants(){
     <div class="member-details">
       <strong class="member-name">${safe(p.name)}</strong>${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
       ${b?`<div class="member-book"><div class="member-book-cover">${bookCover(b)}</div><div class="member-book-details"><span class="member-book-title">${safe(b.title)}</span>${b.author?`<span class="member-book-author">${safe(b.author)}</span>`:''}${bookStatus(b)}</div></div>`:'<div class="member-empty">Livro ainda não indicado</div>'}
-      ${memberHosted(p)?'<div class="member-hosted">✦ Já foi anfitriã</div>':''}
+      ${memberHosted(p)?'<div class="member-hosted">✦ Já recebeu nosso clube</div>':''}
     </div>
    </div>
    ${admin?`<div class="right member-actions"><button class="outline" data-edit-participant="${safe(p.id)}">Editar</button><button class="quiet" data-photo-person="${safe(p.id)}">${photoUrl(p)?'Trocar foto':'Adicionar foto'}</button>${photoUrl(p)?`<button class="quiet" data-remove-photo="${safe(p.id)}">Remover foto</button>`:''}<button class="quiet" data-active="${safe(p.id)}">${p.active?'Desativar':'Reativar'}</button><button class="danger" data-delete-participant="${safe(p.id)}" aria-label="Excluir ${safe(p.name)}">Excluir</button></div>`:''}</div>`
@@ -434,7 +434,7 @@ function meetingAccordion(meetingId,key,title,content,expanded){
  return `<details class="meeting-collapse" data-meeting-id="${safe(meetingId)}" data-meeting-section="${safe(key)}"${open}><summary><span class="meeting-collapse-title"><span class="meeting-collapse-icon" aria-hidden="true">${icon}</span><span>${safe(title)}</span></span><span class="meeting-collapse-chevron" aria-hidden="true"></span></summary><div class="meeting-collapse-content">${content}</div></details>`;
 }
 // v3.3 — Roda Literária: rascunhos, publicação imediata e resultados ao vivo.
-const activityKey=id=>'clube31_vote_'+id;
+const activityKey=id=>'clube31_vote_'+id+'_'+(clubActivities.find(a=>a.id===id)?.reset_at||'initial');
 function voterToken(){
  try{let token=localStorage.getItem('clube31_voter_token');if(!token){token=crypto.randomUUID();localStorage.setItem('clube31_voter_token',token);}return token;}
  catch(_){if(!window.__clubVoterToken)window.__clubVoterToken=crypto.randomUUID();return window.__clubVoterToken;}
@@ -443,7 +443,7 @@ function votedLocally(id){try{return localStorage.getItem(activityKey(id))==='1'
 function markVoted(id){try{localStorage.setItem(activityKey(id),'1');}catch(_){window['voted_'+id]=true;}}
 async function loadClubActivities(){
  if(!db)return;
- try{clubActivities=await query(db.from('club_activities').select('id,meeting_id,question,activity_type,options,status,created_at,updated_at').order('created_at',{ascending:true}));activitiesAvailable=true;}
+ try{clubActivities=await query(db.from('club_activities').select('id,meeting_id,question,activity_type,options,status,created_at,updated_at,reset_at').order('created_at',{ascending:true}));activitiesAvailable=true;}
  catch(err){clubActivities=[];activitiesAvailable=false;console.warn('Execute migration_v33.sql para habilitar a Roda Literária:',err);}
 }
 function activitiesForMeeting(id){return clubActivities.filter(x=>x.meeting_id===id).sort((a,b)=>((a.status==='live'?0:a.status==='closed'?1:2)-(b.status==='live'?0:b.status==='closed'?1:2))||new Date(b.created_at)-new Date(a.created_at));}
@@ -457,10 +457,10 @@ function activityCard(a){
  const canVote=live&&!answered;
  const choiceFields=a.activity_type==='choice'?`<fieldset class="activity-choices"><legend class="sr-only">Escolha uma resposta</legend>${options.map((opt,i)=>`<label class="activity-choice"><input type="radio" name="answer" value="${safe(opt)}" ${i===0?'required':''}><span>${safe(opt)}</span></label>`).join('')}</fieldset>`:`<label class="activity-word-label">Sua palavra ou expressão curta<input name="answer" type="text" maxlength="45" required autocomplete="off" placeholder="Escreva aqui..."></label>`;
  return `<article class="live-activity" data-activity-id="${safe(a.id)}"><div class="activity-topline"><span class="activity-type">${activityTypeLabel(a.activity_type)}</span><span class="activity-status ${a.status}">${a.status==='live'?'● Ao vivo':a.status==='draft'?'Rascunho':'Encerrada'}</span></div><h3 class="activity-question">${safe(a.question)}</h3>
- ${admin?`<div class="activity-admin-actions">${a.status==='draft'?`<button type="button" class="outline" data-activity-open="${safe(a.id)}">Publicar agora</button>`:''}${live?`<button type="button" class="outline" data-activity-close="${safe(a.id)}">Encerrar</button>`:''}<button type="button" class="quiet" data-activity-delete="${safe(a.id)}">Excluir</button></div>`:''}
+ ${admin?`<div class="activity-admin-actions">${a.status==='draft'?`<button type="button" class="outline" data-activity-open="${safe(a.id)}">Publicar agora</button>`:''}${live?`<button type="button" class="outline" data-activity-close="${safe(a.id)}">Encerrar</button>`:''}${a.status!=='draft'?`<button type="button" class="outline" data-activity-reset="${safe(a.id)}" title="Apagar respostas e permitir votar novamente">↻ Zerar respostas</button>`:''}<button type="button" class="quiet" data-activity-delete="${safe(a.id)}">Excluir</button></div>`:''}
  ${canVote?`<form class="activity-vote-form" data-activity-vote="${safe(a.id)}">${choiceFields}<button type="submit">Enviar resposta</button></form>`:''}
  ${live&&answered?'<p class="activity-answered">✓ Você já respondeu a esta dinâmica neste navegador.</p>':''}
- ${a.status!=='draft'?`<div class="activity-projection-content"><div class="activity-results-heading"><strong>Resultados ${live?'ao vivo':'finais'}</strong><button type="button" class="quiet activity-project-button" data-activity-project="${safe(a.id)}" aria-label="Exibir resultados em tela cheia">⛶ Tela cheia</button></div>${activityResultsMarkup(a)}</div>`:''}</article>`;
+ ${a.status!=='draft'?`<div class="activity-projection-content"><div class="activity-results-heading"><strong>Resultados ${live?'ao vivo':'finais'}</strong></div>${activityResultsMarkup(a)}</div>`:''}</article>`;
 }
 function activitiesMarkup(m){
  if(!activitiesAvailable)return admin?'<div class="panel"><p class="muted">Execute migration_v33.sql no Supabase para habilitar a Roda Literária.</p></div>':'';
@@ -475,10 +475,10 @@ async function refreshActivityResults(){
  activityPolling=true;
  try{
   // Consulta a lista pública/administrativa para detectar publicação ou encerramento.
-  const latest=await query(db.from('club_activities').select('id,meeting_id,question,activity_type,options,status,created_at,updated_at').eq('meeting_id',currentMeeting).order('created_at',{ascending:true}));
+  const latest=await query(db.from('club_activities').select('id,meeting_id,question,activity_type,options,status,created_at,updated_at,reset_at').eq('meeting_id',currentMeeting).order('created_at',{ascending:true}));
   const old=clubActivities.filter(x=>x.meeting_id!==currentMeeting);
-  const oldSignature=JSON.stringify(clubActivities.filter(x=>x.meeting_id===currentMeeting).map(x=>[x.id,x.status,x.question,x.options]));
-  const newSignature=JSON.stringify(latest.map(x=>[x.id,x.status,x.question,x.options]));
+  const oldSignature=JSON.stringify(clubActivities.filter(x=>x.meeting_id===currentMeeting).map(x=>[x.id,x.status,x.question,x.options,x.reset_at]));
+  const newSignature=JSON.stringify(latest.map(x=>[x.id,x.status,x.question,x.options,x.reset_at]));
   if(oldSignature!==newSignature){
     clubActivities=[...old,...latest];
     const currentOpen=document.querySelector('#meetingDetail details[data-meeting-section="activities"]')?.open;
@@ -547,11 +547,20 @@ async function voteActivity(form){
  catch(err){if(/duplicate|unique|já respondeu|already/i.test(err.message)){markVoted(id);if(currentMeeting)renderDetail(currentMeeting);}else alert('Não foi possível enviar a resposta: '+err.message)}
  finally{if(button.isConnected)button.disabled=false;}
 }
-function toggleActivityProjection(id){
- const card=document.querySelector(`[data-activity-id="${id}"]`);if(!card)return;
- if(card.classList.contains('activity-projected')){card.classList.remove('activity-projected');document.body.classList.remove('activity-projection-open');return;}
- document.querySelectorAll('.activity-projected').forEach(el=>el.classList.remove('activity-projected'));
- card.classList.add('activity-projected');document.body.classList.add('activity-projection-open');
+async function resetActivity(id){
+ if(!admin||activityBusy)return;
+ const a=clubActivities.find(x=>x.id===id);if(!a)return;
+ if(!confirm('Zerar todas as respostas desta dinâmica?\\n\\nA pergunta e as alternativas serão mantidas. Quem já respondeu poderá votar novamente. Esta ação não pode ser desfeita.'))return;
+ activityBusy=true;
+ try{
+  await query(db.rpc('club_activity_reset',{p_activity_id:id}));
+  delete activityResults[id];
+  await loadClubActivities();
+  renderDetail(a.meeting_id);
+  await refreshActivityResults();
+  alert('Respostas zeradas. A dinâmica está pronta para uma nova rodada.');
+ }catch(err){alert('Não foi possível zerar as respostas. Confira se migration_v34.sql foi executado no Supabase.\\n\\n'+err.message);}
+ finally{activityBusy=false;}
 }
 function startActivityUpdates(){
  if(!db)return;
@@ -566,13 +575,13 @@ document.body.addEventListener('submit',e=>{
  const vote=e.target.closest('[data-activity-vote]');if(vote){e.preventDefault();voteActivity(vote);}
 });
 document.body.addEventListener('click',e=>{
- const open=e.target.closest('[data-activity-open]'),close=e.target.closest('[data-activity-close]'),del=e.target.closest('[data-activity-delete]'),project=e.target.closest('[data-activity-project]');
+ const open=e.target.closest('[data-activity-open]'),close=e.target.closest('[data-activity-close]'),del=e.target.closest('[data-activity-delete]'),reset=e.target.closest('[data-activity-reset]');
  if(open)updateActivityStatus(open.dataset.activityOpen,'live');
  else if(close)updateActivityStatus(close.dataset.activityClose,'closed');
  else if(del)deleteActivity(del.dataset.activityDelete);
- else if(project)toggleActivityProjection(project.dataset.activityProject);
+ else if(reset)resetActivity(reset.dataset.activityReset);
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.activity-projected').forEach(el=>el.classList.remove('activity-projected'));document.body.classList.remove('activity-projection-open');}});
+
 
 function renderDetail(id){
  const m=meetings.find(x=>x.id===id);if(!m)return;
@@ -610,10 +619,10 @@ function renderDetail(id){
  // A seção de perguntas/atividades é omitida quando não houver conteúdo acessível
  // à pessoa que está consultando. O Admin conserva os formulários de criação.
  const expanded=(key,defaultValue)=>Object.hasOwn(savedSections,key)?savedSections[key]:defaultValue;
- if(discussion)detail+=meetingAccordion(id,'discussion','Nossa conversa literária',discussion,expanded('discussion',true));
+ if(discussion)detail+=meetingAccordion(id,'discussion','Esquenta Literário',discussion,expanded('discussion',true));
  if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));
  detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount})`,confirmedSection,expanded('confirmed',false));
- detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',false));
+ detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));
  $('meetingDetail').innerHTML=detail;
  $('meetingDetail').hidden=false;
  if(admin)renderAttendanceRows();
