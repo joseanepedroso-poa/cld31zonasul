@@ -452,13 +452,32 @@ function activityTypeLabel(type){return type==='cloud'?'Nuvem de palavras':'Múl
 function activityResultsMarkup(a){
  return `<div class="activity-results" data-activity-results="${safe(a.id)}"><p class="muted">Carregando resultados...</p></div>`;
 }
+function activityEditMarkup(a){
+ if(!admin||a.status!=='draft')return '';
+ const options=Array.isArray(a.options)?a.options:[];
+ return `<form class="activity-edit-form" data-activity-edit-form="${safe(a.id)}" hidden>
+  <label>Tipo de dinâmica<select name="type" data-activity-type>
+   <option value="choice" ${a.activity_type==='choice'?'selected':''}>Múltipla escolha</option>
+   <option value="cloud" ${a.activity_type==='cloud'?'selected':''}>Nuvem de palavras</option>
+  </select></label>
+  <label>Pergunta<textarea name="question" rows="2" maxlength="240" required>${safe(a.question)}</textarea></label>
+  <label data-activity-options ${a.activity_type==='cloud'?'hidden':''}>Alternativas — uma por linha
+   <textarea name="options" rows="4" maxlength="500">${safe(options.join('\\n'))}</textarea>
+  </label>
+  <div class="activity-form-actions">
+   <button type="submit">Salvar alterações</button>
+   <button type="button" class="quiet" data-activity-edit-cancel="${safe(a.id)}">Cancelar</button>
+  </div>
+ </form>`;
+}
 function activityCard(a){
  const answered=votedLocally(a.id),live=a.status==='live';
  const options=Array.isArray(a.options)?a.options:[];
  const canVote=live&&!answered;
  const choiceFields=a.activity_type==='choice'?`<fieldset class="activity-choices"><legend class="sr-only">Escolha uma resposta</legend>${options.map((opt,i)=>`<label class="activity-choice"><input type="radio" name="answer" value="${safe(opt)}" ${i===0?'required':''}><span>${safe(opt)}</span></label>`).join('')}</fieldset>`:`<label class="activity-word-label">Sua palavra ou expressão curta<input name="answer" type="text" maxlength="45" required autocomplete="off" placeholder="Escreva aqui..."></label>`;
  return `<article class="live-activity" data-activity-id="${safe(a.id)}"><div class="activity-topline"><span class="activity-type">${activityTypeLabel(a.activity_type)}</span><span class="activity-status ${a.status}">${a.status==='live'?'● Ao vivo':a.status==='draft'?'Rascunho':'Encerrada'}</span></div><h3 class="activity-question">${safe(a.question)}</h3>
- ${admin?`<div class="activity-admin-actions">${a.status==='draft'?`<button type="button" class="outline" data-activity-open="${safe(a.id)}">Publicar agora</button>`:''}${live?`<button type="button" class="outline" data-activity-close="${safe(a.id)}">Encerrar</button>`:''}${a.status!=='draft'?`<button type="button" class="outline" data-activity-reset="${safe(a.id)}" title="Apagar respostas e permitir votar novamente">↻ Zerar respostas</button>`:''}<button type="button" class="quiet" data-activity-delete="${safe(a.id)}">Excluir</button></div>`:''}
+ ${admin?`<div class="activity-admin-actions">${a.status==='draft'?`<button type="button" class="outline" data-activity-open="${safe(a.id)}">Publicar agora</button><button type="button" class="outline" data-activity-edit="${safe(a.id)}">Editar</button>`:''}${live?`<button type="button" class="outline" data-activity-close="${safe(a.id)}">Encerrar</button>`:''}${a.status!=='draft'?`<button type="button" class="outline" data-activity-reset="${safe(a.id)}" title="Apagar respostas e permitir votar novamente">↻ Zerar respostas</button>`:''}<button type="button" class="quiet" data-activity-delete="${safe(a.id)}">Excluir</button></div>`:''}
+ ${activityEditMarkup(a)}
  ${canVote?`<form class="activity-vote-form" data-activity-vote="${safe(a.id)}">${choiceFields}<button type="submit">Enviar resposta</button></form>`:''}
  ${live&&answered?'<p class="activity-answered">✓ Você já respondeu a esta dinâmica neste navegador.</p>':''}
  ${a.status!=='draft'?`<div class="activity-projection-content"><div class="activity-results-heading"><strong>Resultados ${live?'ao vivo':'finais'}</strong></div>${activityResultsMarkup(a)}</div>`:''}</article>`;
@@ -522,6 +541,33 @@ async function createActivity(form,action){
  try{await query(db.from('club_activities').insert({meeting_id:meetingId,question,activity_type:type,options,status:action==='live'?'live':'draft'}));await loadClubActivities();renderDetail(meetingId);await refreshActivityResults();}
  catch(err){alert('Não foi possível salvar a dinâmica: '+err.message)}finally{activityBusy=false;}
 }
+function toggleActivityEdit(id,open){
+ if(!admin)return;
+ const form=document.querySelector('[data-activity-edit-form="'+CSS.escape(id)+'"]');
+ if(!form)return;
+ form.hidden=!open;
+ if(open){form.querySelector('[name="question"]')?.focus();form.scrollIntoView({block:'nearest',behavior:'smooth'});}
+}
+async function saveEditedActivity(form){
+ if(!admin||activityBusy)return;
+ const id=form.dataset.activityEditForm;
+ const a=clubActivities.find(x=>x.id===id);
+ if(!a||a.status!=='draft')return alert('Só é possível editar dinâmicas em rascunho. Encerre e crie outra para preservar respostas já registradas.');
+ const type=form.elements.type.value;
+ const question=form.elements.question.value.trim();
+ const options=type==='choice'?form.elements.options.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean):[];
+ if(!question||question.length>240)return alert('Informe a pergunta (até 240 caracteres).');
+ if(type==='choice'&&(options.length<2||options.length>8||new Set(options.map(x=>x.toLowerCase())).size!==options.length))return alert('Informe de 2 a 8 alternativas diferentes, uma por linha.');
+ if(options.some(x=>x.length>100))return alert('Cada alternativa deve ter no máximo 100 caracteres.');
+ activityBusy=true;
+ try{
+  const result=await query(db.from('club_activities').update({question,activity_type:type,options,updated_at:new Date().toISOString()}).eq('id',id).eq('status','draft').select('id'));
+  if(!result?.length)throw Error('Este rascunho não está mais disponível para edição.');
+  await loadClubActivities();renderDetail(a.meeting_id);
+ }catch(error){alert('Não foi possível salvar: '+error.message);}
+ finally{activityBusy=false;}
+}
+
 async function updateActivityStatus(id,status){
  if(!admin||activityBusy)return;
  const a=clubActivities.find(x=>x.id===id);if(!a)return;
@@ -573,11 +619,14 @@ function startActivityUpdates(){
 document.body.addEventListener('change',e=>{if(e.target.matches('[data-activity-type]')){const form=e.target.closest('form');const options=form?.querySelector('[data-activity-options]');if(options)options.hidden=e.target.value==='cloud';}});
 document.body.addEventListener('submit',e=>{
  const create=e.target.closest('[data-activity-create]');if(create){e.preventDefault();createActivity(create,e.submitter?.value==='live'?'live':'draft');return;}
+ const edit=e.target.closest('[data-activity-edit-form]');if(edit){e.preventDefault();saveEditedActivity(edit);return;}
  const vote=e.target.closest('[data-activity-vote]');if(vote){e.preventDefault();voteActivity(vote);}
 });
 document.body.addEventListener('click',e=>{
- const open=e.target.closest('[data-activity-open]'),close=e.target.closest('[data-activity-close]'),del=e.target.closest('[data-activity-delete]'),reset=e.target.closest('[data-activity-reset]');
- if(open)updateActivityStatus(open.dataset.activityOpen,'live');
+ const open=e.target.closest('[data-activity-open]'),close=e.target.closest('[data-activity-close]'),del=e.target.closest('[data-activity-delete]'),reset=e.target.closest('[data-activity-reset]'),edit=e.target.closest('[data-activity-edit]'),cancel=e.target.closest('[data-activity-edit-cancel]');
+ if(edit)toggleActivityEdit(edit.dataset.activityEdit,true);
+ else if(cancel)toggleActivityEdit(cancel.dataset.activityEditCancel,false);
+ else if(open)updateActivityStatus(open.dataset.activityOpen,'live');
  else if(close)updateActivityStatus(close.dataset.activityClose,'closed');
  else if(del)deleteActivity(del.dataset.activityDelete);
  else if(reset)resetActivity(reset.dataset.activityReset);
