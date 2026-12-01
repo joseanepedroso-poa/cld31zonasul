@@ -462,7 +462,7 @@ function activityEditMarkup(a){
   </select></label>
   <label>Pergunta<textarea name="question" rows="2" maxlength="240" required>${safe(a.question)}</textarea></label>
   <label data-activity-options ${a.activity_type==='cloud'?'hidden':''}>Alternativas — uma por linha
-   <textarea name="options" rows="4" maxlength="500">${safe(options.join('\\n'))}</textarea>
+   <textarea name="options" rows="4" maxlength="500">${safe(options.join('\n'))}</textarea>
   </label>
   <div class="activity-form-actions">
    <button type="submit">Salvar alterações</button>
@@ -555,7 +555,7 @@ async function saveEditedActivity(form){
  if(!a||a.status!=='draft')return alert('Só é possível editar dinâmicas em rascunho. Encerre e crie outra para preservar respostas já registradas.');
  const type=form.elements.type.value;
  const question=form.elements.question.value.trim();
- const options=type==='choice'?form.elements.options.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean):[];
+ const options=type==='choice'?form.elements.options.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean):[];
  if(!question||question.length>240)return alert('Informe a pergunta (até 240 caracteres).');
  if(type==='choice'&&(options.length<2||options.length>8||new Set(options.map(x=>x.toLowerCase())).size!==options.length))return alert('Informe de 2 a 8 alternativas diferentes, uma por linha.');
  if(options.some(x=>x.length>100))return alert('Cada alternativa deve ter no máximo 100 caracteres.');
