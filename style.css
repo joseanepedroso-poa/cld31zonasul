@@ -828,3 +828,18 @@ body.activity-projection-open{overflow:hidden}
 .activity-admin-actions [data-activity-reset]{border-color:#d8bfc9;color:#80536a;background:#fcf7f9}
 .activity-admin-actions [data-activity-reset]:hover{background:#f6e9ef}
 @media(max-width:650px){.activity-admin-actions [data-activity-reset]{font-size:.78rem;padding:8px 10px}}
+
+/* v3.5 — animação pública do sorteio ao vivo */
+.public-live-draw{position:relative;isolation:isolate;overflow:hidden;margin:0 0 17px;padding:20px 16px;border-radius:18px;background:linear-gradient(145deg,#82526c,#ab758f);color:#fff;text-align:center;box-shadow:0 9px 25px #64384a24}
+.public-live-draw[hidden]{display:none!important}
+.public-live-draw .eyebrow{color:#ffe2b7}
+.public-live-draw h2{font-size:clamp(1.3rem,4vw,1.95rem);color:white;margin:7px 0}
+.public-live-context{color:#ffe7f0;font-size:.82rem;margin:4px 0 9px}
+.public-live-stage{min-height:175px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.public-live-stage .draw-photo{width:108px;height:108px;flex:0 0 108px}
+.public-live-stage.revealed .draw-photo{width:132px;height:132px;flex-basis:132px;border-color:#ffe8b0}
+.public-live-stage h3{font:600 clamp(1.7rem,5vw,2.6rem) 'Playfair Display',serif;color:white;margin:4px 0}
+.public-live-stage.drawing .draw-photo{animation:public-live-pulse .3s ease-in-out infinite alternate}
+#liveConfetti{position:absolute;top:50%;left:50%;pointer-events:none}
+@keyframes public-live-pulse{to{transform:scale(1.045)}}
+@media(max-width:650px){.public-live-draw{padding:14px 12px}.public-live-stage{min-height:150px}.public-live-stage .draw-photo{width:88px;height:88px;flex-basis:88px}.public-live-stage.revealed .draw-photo{width:112px;height:112px;flex-basis:112px}}

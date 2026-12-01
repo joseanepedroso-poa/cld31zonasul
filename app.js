@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id), cfg=window.CLUBE_CONFIG||{};
 const configured=!!(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase);
 const db=configured?window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey):null;
 let admin=false,participants=[],books=[],meetings=[],attendance=[],draws=[],meetingPhotos=[],birthdays=[],currentMeeting=null,rolling=false;
+let liveSessions=[],liveReady=false,liveChannel=null,livePoll=null,liveTicker=null,liveSignature='';
 const birthdayToday=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',month:'numeric'}).format(new Date());
 let birthdayViewMonth=Number(birthdayToday);
 const birthdayMonthNames=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -18,7 +19,7 @@ const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const fmt=x=>x?new Date(x).toLocaleString('pt-BR',{dateStyle:'medium',timeStyle:'short'}):'Data a definir';
 function notify(s,error=false){const el=$('message');el.textContent=s;el.className='notice'+(error?' error':'');el.hidden=false;window.scrollTo({top:0,behavior:'smooth'});}
 async function query(p){const {data,error}=await p;if(error)throw error;return data}
-async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();render();}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
+async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();await loadLiveSessions();render();}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
 // Compartilha apenas as informações já públicas do encontro, sem envio automático.
 function meetingInviteText(m){
  const date=m.starts_at?new Date(m.starts_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'A definir';
@@ -648,9 +649,121 @@ function renderAttendanceRows(){
   </button>`;
  }).join(''):`<p class="muted">${attendanceMode==='checkin'?'Nenhuma confirmada encontrada. Vá à aba Confirmações para marcar as integrantes.':'Nenhuma integrante encontrada.'}</p>`;
 }
+
+/* v3.5 — sorteio sincronizado: Admin publica o início e a revelação no Supabase. */
+async function loadLiveSessions(){
+ if(!db)return;
+ try{liveSessions=await query(db.from('draw_live_sessions').select('*'));liveReady=true;}
+ catch(e){liveSessions=[];liveReady=false;console.info('Sorteio ao vivo ainda não configurado:',e.message);}
+}
+function stopLiveTicker(){if(liveTicker){clearInterval(liveTicker);liveTicker=null;}}
+function liveActive(){
+ const now=Date.now();
+ return liveSessions.filter(s=>{
+  const age=now-Date.parse(s.started_at||0);
+  return age>=-30000&&age<(s.status==='rolling'?30000:240000)
+   &&(s.status==='rolling'||(s.status==='revealed'&&s.winner_id));
+ }).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]||null;
+}
+function renderPublicLive(){
+ const root=$('publicLiveDraw');if(!root)return;
+ const s=liveActive();
+ if(!s){stopLiveTicker();liveSignature='';root.hidden=true;root.innerHTML='';return;}
+ const sig=s.round_id+'|'+s.status+'|'+(s.winner_id||'');
+ if(liveSignature===sig)return;
+ const transitioned=liveSignature===s.round_id+'|rolling|';
+ liveSignature=sig;stopLiveTicker();root.hidden=false;
+ const meeting=meetings.find(m=>m.id===s.meeting_id);
+ const title=meeting?meetingTitle(meeting):'Encontro do clube';
+ if(s.status==='rolling'){
+  root.innerHTML=`<div class="eyebrow">SORTEIO AO VIVO</div><h2>Quem será a próxima anfitriã?</h2>
+  <p class="public-live-context">${safe(title)}</p>
+  <div class="public-live-stage drawing"><div id="livePhoto"></div><strong>O sorteio está acontecendo...</strong></div>
+  <p class="public-live-context">Acompanhe a revelação!</p>`;
+  const ids=Array.isArray(s.participant_ids)?s.participant_ids:[];
+  const tick=()=>{
+   const holder=$('livePhoto');if(!holder)return;
+   const elapsed=Math.max(0,Date.now()-Date.parse(s.started_at));
+   if(elapsed>Number(s.duration_ms||2970)+10000){
+    holder.innerHTML='<span>Aguardando o resultado...</span>';return;
+   }
+   const person=participants.find(p=>p.id===ids[Math.floor(elapsed/125)%ids.length]);
+   holder.innerHTML=drawAvatar(person||null);
+  };
+  tick();liveTicker=setInterval(tick,125);
+ }else{
+  const winner=participants.find(p=>p.id===s.winner_id);
+  root.innerHTML=`<div class="eyebrow">RESULTADO REVELADO</div><h2>Temos uma sorteada!</h2>
+   <p class="public-live-context">${safe(title)}</p>
+   <div class="public-live-stage revealed">${drawAvatar(winner)}
+   <h3>${safe(winner?.name||'Nova anfitriã')}</h3></div>
+   <p class="public-live-context">Aguardando a confirmação do aceite.</p>
+   <div id="liveConfetti" aria-hidden="true"></div>`;
+  if(transitioned){
+   const target=$('liveConfetti');
+   for(let i=0;i<40;i++){
+    const x=document.createElement('span');x.className='confetti';
+    x.style.setProperty('--x',Math.cos(i*2.39996)*(95+i%6*15)+'px');
+    x.style.setProperty('--y',Math.sin(i*2.39996)*(90+i%5*18)+'px');
+    x.style.setProperty('--delay',i%9*25+'ms');
+    x.style.setProperty('--turn',(i%2?440:-390)+'deg');
+    x.style.background=['#ffd8a6','#fff','#f5b8d2','#d9efcf'][i%4];target.appendChild(x);
+   }
+  }
+ }
+}
+async function refreshLiveSessions(){
+ if(!liveReady)return;
+ try{
+  const next=await query(db.from('draw_live_sessions').select('*'));
+  const sig=x=>JSON.stringify(x.map(s=>[s.meeting_id,s.round_id,s.status,s.winner_id,s.updated_at]));
+  if(sig(next)!==sig(liveSessions)){liveSessions=next;if(!admin)renderPublicLive();}
+ }catch(e){console.warn('Falha na atualização do sorteio:',e.message);}
+}
+async function refreshPublicDraws(){
+ if(admin||$('tab-sorteio').hidden)return;
+ try{
+  const next=await query(db.from('draws').select('*').order('created_at'));
+  const sig=x=>JSON.stringify(x.map(d=>[d.id,d.status]));
+  if(sig(next)!==sig(draws)){draws=next;renderPublicDraws();}
+ }catch(e){console.warn('Falha no histórico:',e.message);}
+}
+function startLiveUpdates(){
+ if(!db||!liveReady)return;
+ if(!liveChannel)liveChannel=db.channel('grupo31-sorteio-live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'draw_live_sessions'},refreshLiveSessions)
+  .subscribe();
+ if(!livePoll)livePoll=setInterval(()=>{
+  if(!$('tab-sorteio').hidden){refreshLiveSessions();refreshPublicDraws();}
+ },1700);
+}
+async function beginLiveDraw(meetingId,ids){
+ if(!liveReady)throw Error('Execute migration_v35.sql no Supabase para habilitar o sorteio ao vivo.');
+ const round=crypto.randomUUID(),now=new Date().toISOString();
+ await query(db.from('draw_live_sessions').upsert({
+  meeting_id:meetingId,round_id:round,status:'rolling',participant_ids:ids,
+  winner_id:null,started_at:now,duration_ms:2970,updated_at:now
+ },{onConflict:'meeting_id'}));
+ return round;
+}
+async function endLiveDraw(meetingId,round,winnerId){
+ const {data,error}=await db.from('draw_live_sessions')
+  .update({status:'revealed',winner_id:winnerId,updated_at:new Date().toISOString()})
+  .eq('meeting_id',meetingId).eq('round_id',round).select('meeting_id');
+ if(error)throw error;
+ if(!data?.length)throw Error('Outra rodada foi iniciada antes da revelação.');
+}
+async function resetLiveDraw(meetingId){
+ if(!liveReady)return;
+ await query(db.from('draw_live_sessions').update({status:'idle',
+  participant_ids:[],winner_id:null,updated_at:new Date().toISOString()})
+  .eq('meeting_id',meetingId));
+}
+
 // A consulta pública mostra a ESCOLHA PARA O ENCONTRO SEGUINTE,
 // não a pessoa como anfitriã do encontro em que o sorteio ocorreu.
 function renderPublicDraws(){
+ renderPublicLive();
  const container=$('publicLatestDraw'),history=$('publicDrawHistory');
  const linked=draws.map(d=>({
   draw:d,source:meetings.find(m=>m.id===d.meeting_id)||null,
@@ -831,6 +944,9 @@ async function runDraw(){
  const winner=participants.find(p=>p.id===pick.participant_id);
  const faces=eligible.map(a=>participants.find(p=>p.id===a.participant_id)).filter(Boolean);
  const otherFaces=faces.filter(p=>p.id!==winner.id);
+ let liveRound=null;
+ try{liveRound=await beginLiveDraw(mid,eligible.map(a=>a.participant_id));}
+ catch(e){rolling=false;$('drawBtn').disabled=false;$('drawDisplay').classList.remove('drawing');notify('Não foi possível iniciar o sorteio ao vivo: '+e.message,true);return;}
  let spinIndex=0,interval=null;
  const spin=()=>{
   const face=otherFaces.length?otherFaces[spinIndex%otherFaces.length]:winner;
@@ -846,6 +962,7 @@ async function runDraw(){
   const lastPending=previous.filter(d=>d.status==='pending').at(-1);
   if(lastPending)await query(db.from('draws').update({status:'skipped'}).eq('id',lastPending.id));
   await query(db.from('draws').insert({meeting_id:mid,participant_id:pick.participant_id,book_id:pick.suggested_book_id||participants.find(p=>p.id===pick.participant_id)?.suggested_book_id||null,status:'pending'}));
+  try{await endLiveDraw(mid,liveRound,winner.id);}catch(e){notify('Sorteada registrada, mas houve falha na revelação ao vivo: '+e.message,true);}
   await load();
  }catch(e){if(interval)clearInterval(interval);notify(e.message,true);await load()}
  finally{rolling=false;$('drawBtn').disabled=false;$('drawDisplay').classList.remove('drawing')}
@@ -1112,8 +1229,8 @@ $('drawMeeting').onchange=renderDraws;$('drawBtn').onclick=runDraw;$('acceptBtn'
   celebrateDraw();
  }catch(e){notify(e.message,true)}
 };
-$('resetDraws').onclick=async()=>{if(!admin||rolling)return;if(!confirm('Atenção: reiniciar apaga o histórico de sorteios deste encontro, inclusive resultados confirmados. Deseja continuar?'))return;try{await query(db.from('draws').delete().eq('meeting_id',$('drawMeeting').value));await load()}catch(e){notify(e.message,true)}};
-if(db){await checkAdmin();await load();startActivityUpdates();}}
+$('resetDraws').onclick=async()=>{if(!admin||rolling)return;if(!confirm('Atenção: reiniciar apaga o histórico de sorteios deste encontro, inclusive resultados confirmados. Deseja continuar?'))return;try{await query(db.from('draws').delete().eq('meeting_id',$('drawMeeting').value));await resetLiveDraw($('drawMeeting').value);await load()}catch(e){notify(e.message,true)}};
+if(db){await checkAdmin();await load();startActivityUpdates();startLiveUpdates();}}
 async function checkAdmin(){const {data}=await db.auth.getUser();const user=data?.user;admin=false;if(user){try{const rows=await query(db.from('admins').select('user_id').eq('user_id',user.id));admin=rows.length>0}catch(e){console.warn(e)}}await loadDiscussion();render()}
 // Aguarda todos os elementos do HTML, incluindo os modais no fim da pagina.
 if (document.readyState === "loading") {
