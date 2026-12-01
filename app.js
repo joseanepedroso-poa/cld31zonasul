@@ -706,22 +706,60 @@ async function loadLiveSessions(){
  catch(e){liveSessions=[];liveReady=false;console.info('Sorteio ao vivo ainda não configurado:',e.message);}
 }
 function stopLiveTicker(){if(liveTicker){clearInterval(liveTicker);liveTicker=null;}}
+function acceptedDrawForSession(session){
+ if(!session||!session.winner_id)return null;
+ return draws.find(d=>d.meeting_id===session.meeting_id
+  &&d.participant_id===session.winner_id&&d.status==='accepted')||null;
+}
 function liveActive(){
  const now=Date.now();
- return liveSessions.filter(s=>{
-  const age=now-Date.parse(s.started_at||0);
-  return age>=-30000&&age<(s.status==='rolling'?30000:240000)
-   &&(s.status==='rolling'||(s.status==='revealed'&&s.winner_id));
- }).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]||null;
+ // A sessão mais recente sempre tem prioridade; uma sessão antiga não deve
+ // sobrepor uma nova rodada em andamento.
+ const sessions=liveSessions.filter(s=>s.status!=='idle')
+  .sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));
+ const s=sessions[0];if(!s)return null;
+ const age=now-Date.parse(s.started_at||0);
+ if(!Number.isFinite(age)||age< -30000)return null;
+ if(s.status==='rolling')return age<30000?s:null;
+ if(s.status==='revealed'&&s.winner_id){
+  // O resultado confirmado continua visível após a janela da animação.
+  // Antes do aceite, a revelação fica em destaque por poucos minutos.
+  const accepted=acceptedDrawForSession(s);
+  if(accepted)return s;
+  return age<240000?s:null;
+ }
+ return null;
+}
+function burstPublicDrawConfetti(){
+ const layer=$('liveConfetti');if(!layer)return;
+ layer.replaceChildren();layer.classList.remove('celebrating');
+ const palette=['#ffe3a0','#ffffff','#e8f6cd','#d7f1e2','#f8c5d4'];
+ for(let i=0;i<52;i++){
+  const piece=document.createElement('span');piece.className='confetti';
+  piece.style.setProperty('--x',Math.cos(i*2.39996)*(90+i%7*16)+'px');
+  piece.style.setProperty('--y',Math.sin(i*2.39996)*(100+i%5*18)+'px');
+  piece.style.setProperty('--delay',i%9*27+'ms');
+  piece.style.setProperty('--turn',(i%2?440:-390)+'deg');
+  piece.style.background=palette[i%palette.length];
+  layer.appendChild(piece);
+ }
+ void layer.offsetHeight;
+ layer.classList.add('celebrating');
+ setTimeout(()=>{if(layer.isConnected){layer.classList.remove('celebrating');layer.replaceChildren();}},3500);
 }
 function renderPublicLive(){
- const root=$('publicLiveDraw');if(!root)return;
+ const root=$('publicLiveDraw');if(!root)return false;
  const s=liveActive();
- if(!s){stopLiveTicker();liveSignature='';root.hidden=true;root.innerHTML='';return;}
- const sig=s.round_id+'|'+s.status+'|'+(s.winner_id||'');
- if(liveSignature===sig)return;
- const transitioned=liveSignature===s.round_id+'|rolling|';
+ if(!s){
+  stopLiveTicker();liveSignature='';root.hidden=true;root.innerHTML='';return false;
+ }
+ const accepted=!!acceptedDrawForSession(s);
+ const sig=s.round_id+'|'+s.status+'|'+(s.winner_id||'')+'|'+(accepted?'accepted':'pending');
+ if(liveSignature===sig)return true;
+ // Dispara os confetes ao receber a confirmação, inclusive no celular público.
+ const justConfirmed=accepted&&!liveSignature.endsWith('|accepted');
  liveSignature=sig;stopLiveTicker();root.hidden=false;
+ root.classList.toggle('confirmed',accepted);
  const meeting=meetings.find(m=>m.id===s.meeting_id);
  const title=meeting?meetingTitle(meeting):'Encontro do clube';
  if(s.status==='rolling'){
@@ -736,37 +774,37 @@ function renderPublicLive(){
    if(elapsed>Number(s.duration_ms||2970)+10000){
     holder.innerHTML='<span>Aguardando o resultado...</span>';return;
    }
-   const person=participants.find(p=>p.id===ids[Math.floor(elapsed/125)%ids.length]);
+   const person=ids.length?participants.find(p=>p.id===ids[Math.floor(elapsed/125)%ids.length]):null;
    holder.innerHTML=drawAvatar(person||null);
   };
   tick();liveTicker=setInterval(tick,125);
  }else{
   const winner=participants.find(p=>p.id===s.winner_id);
-  root.innerHTML=`<div class="eyebrow">RESULTADO REVELADO</div><h2>Temos uma sorteada!</h2>
+  const acceptedDraw=acceptedDrawForSession(s);
+  const book=acceptedDraw?.book_id?books.find(b=>b.id===acceptedDraw.book_id)
+   :winner?.suggested_book_id?books.find(b=>b.id===winner.suggested_book_id):null;
+  const linkedMeeting=acceptedDraw?meetings.find(m=>m.source_draw_id===acceptedDraw.id):null;
+  const bookTitle=linkedMeeting?meetingTitle(linkedMeeting):(book?.title||'Livro a indicar');
+  root.innerHTML=`<div class="eyebrow">${accepted?'SORTEIO CONFIRMADO':'RESULTADO REVELADO'}</div>
+   <h2>Temos uma sorteada!</h2>
    <p class="public-live-context">${safe(title)}</p>
    <div class="public-live-stage revealed">${drawAvatar(winner)}
-   <h3>${safe(winner?.name||'Nova anfitriã')}</h3></div>
-   <p class="public-live-context">Aguardando a confirmação do aceite.</p>
+    <h3>${safe(winner?.name||'Nova anfitriã')}</h3>
+    <p class="public-live-book">${safe(bookTitle)}</p>
+    ${book?.author?`<p class="public-live-author">${safe(book.author)}</p>`:''}
+   </div>
+   <p class="public-live-message">${accepted?'Anfitriã do próximo encontro confirmada':'Aguardando confirmação do aceite'}</p>
    <div id="liveConfetti" aria-hidden="true"></div>`;
-  if(transitioned){
-   const target=$('liveConfetti');
-   for(let i=0;i<40;i++){
-    const x=document.createElement('span');x.className='confetti';
-    x.style.setProperty('--x',Math.cos(i*2.39996)*(95+i%6*15)+'px');
-    x.style.setProperty('--y',Math.sin(i*2.39996)*(90+i%5*18)+'px');
-    x.style.setProperty('--delay',i%9*25+'ms');
-    x.style.setProperty('--turn',(i%2?440:-390)+'deg');
-    x.style.background=['#ffd8a6','#fff','#f5b8d2','#d9efcf'][i%4];target.appendChild(x);
-   }
-  }
+  if(justConfirmed)burstPublicDrawConfetti();
  }
+ return true;
 }
 async function refreshLiveSessions(){
  if(!liveReady)return;
  try{
   const next=await query(db.from('draw_live_sessions').select('*'));
   const sig=x=>JSON.stringify(x.map(s=>[s.meeting_id,s.round_id,s.status,s.winner_id,s.updated_at]));
-  if(sig(next)!==sig(liveSessions)){liveSessions=next;if(!admin)renderPublicLive();}
+  if(sig(next)!==sig(liveSessions)){liveSessions=next;if(!admin)renderPublicDraws();}
  }catch(e){console.warn('Falha na atualização do sorteio:',e.message);}
 }
 async function refreshPublicDraws(){
@@ -812,8 +850,10 @@ async function resetLiveDraw(meetingId){
 // A consulta pública mostra a ESCOLHA PARA O ENCONTRO SEGUINTE,
 // não a pessoa como anfitriã do encontro em que o sorteio ocorreu.
 function renderPublicDraws(){
- renderPublicLive();
+ const showingLive=renderPublicLive();
  const container=$('publicLatestDraw'),history=$('publicDrawHistory');
+ // Um único cartão visível: o sorteio ao vivo assume o lugar do antigo resultado.
+ container.hidden=showingLive;
  const linked=draws.map(d=>({
   draw:d,source:meetings.find(m=>m.id===d.meeting_id)||null,
   person:participants.find(p=>p.id===d.participant_id)||null,

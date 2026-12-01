@@ -850,3 +850,20 @@ body.activity-projection-open{overflow:hidden}
 .activity-edit-form label{display:grid;gap:5px;font-weight:600}
 .activity-edit-form textarea,.activity-edit-form select{max-width:100%;width:100%}
 .activity-edit-form .activity-form-actions{display:flex;flex-wrap:wrap;gap:9px}
+
+/* v3.5.1 — mesmo cartão para animação, revelação e confirmação do sorteio */
+.public-live-draw.confirmed{
+ background:linear-gradient(145deg,#477d68,#75a68b);
+ box-shadow:0 9px 28px #2d624026;
+ transition:background-color .55s ease,box-shadow .55s ease;
+}
+.public-live-draw.confirmed .eyebrow{color:#eaf7d9}
+.public-live-draw.confirmed .public-live-stage.revealed .draw-photo{
+ border:4px solid #d8f4dc;box-shadow:0 0 0 7px #eaffed25,0 10px 25px #244f3e45;
+}
+.public-live-book{font-size:1rem!important;color:#fff!important;font-weight:600;margin:5px 0 0!important}
+.public-live-author{font-size:.78rem!important;color:#e9faee!important}
+.public-live-message{color:#fff;font-size:.94rem;font-weight:700;margin:9px 0 5px}
+#liveConfetti.celebrating .confetti{animation:clube-fireworks 1.75s ease-out var(--delay,0ms) both}
+#publicLatestDraw[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){#liveConfetti.celebrating .confetti{animation:none}}
