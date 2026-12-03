@@ -901,3 +901,33 @@ button.member-instagram{gap:5px;flex-wrap:wrap}
 .confirmed-guest-avatar{width:45px;height:45px;min-width:45px;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px;background:#f1e5eb;border:1px solid #dec2d0;color:#855672;font-size:.58rem;line-height:1.05;font-weight:700}
 .confirmed-guest-detail{display:flex;flex-direction:column;gap:2px;min-width:0}
 .confirmed-guest-detail span{font-size:.75rem;color:#876b7d}
+
+/* v3.6.3 — opção B, resultado confirmado compacto com capa ao lado */
+.draw-book-panel{
+ display:flex;align-items:center;gap:14px;margin:13px auto 0;
+ padding:11px 14px;width:min(100%,340px);box-sizing:border-box;
+ background:#245d51a6;border:1px solid #ffffff47;border-radius:15px;
+ text-align:left;color:#fff
+}
+.draw-book-cover{width:64px;height:91px;flex:0 0 64px;overflow:hidden;border-radius:5px;box-shadow:0 3px 11px #153a355c;background:#e4ded4;display:flex;align-items:center;justify-content:center}
+.draw-book-cover img{width:100%;height:100%;object-fit:cover}
+.draw-book-cover-empty{font-size:25px;color:#795868}
+.draw-book-copy{min-width:0;display:flex;flex-direction:column;gap:5px}
+.draw-book-copy strong{font-size:clamp(1.03rem,3.4vw,1.26rem);line-height:1.25;color:#fff;font-family:'Playfair Display',serif}
+.draw-book-copy span{font-size:.89rem;line-height:1.25;color:#f1f9ec}
+.public-live-stage.revealed{gap:4px}
+.public-live-stage.revealed .draw-book-panel{margin-top:14px}
+.public-live-draw.confirmed{background:linear-gradient(150deg,#407963,#72a78b)}
+.public-live-draw.confirmed h2{margin-bottom:15px}
+.public-draw-result-confirmed{background:linear-gradient(150deg,#407963,#72a78b);gap:5px;display:flex;flex-direction:column;align-items:center;padding:25px 15px}
+.public-draw-result-confirmed h2{font:600 clamp(1.45rem,4.7vw,2rem) 'Playfair Display',serif;color:#fff;margin:4px 0 12px}
+.public-draw-result-confirmed .draw-photo{margin:4px 0 3px}
+.public-draw-result-confirmed h3{color:#fff;margin:5px 0}
+.public-draw-result-confirmed .draw-book-panel{margin-top:14px}
+.draw-display.accepted{background:linear-gradient(150deg,#407963,#72a78b)}
+.draw-display.accepted #drawResultHeading .eyebrow{color:#e8f3d6}
+.draw-display.accepted #drawResultHeading h2{font:600 clamp(1.45rem,4.7vw,2rem) 'Playfair Display',serif;color:#fff;margin:6px 0 12px}
+.draw-display.accepted #rollingName{margin:7px 0}
+.draw-display.accepted #drawResultBook{width:100%;max-width:340px}
+.draw-display.accepted #drawResultBook .draw-book-panel{margin-top:14px}
+@media(max-width:450px){.draw-book-panel{width:min(100%,320px);gap:11px;padding:9px 10px}.draw-book-cover{width:54px;height:78px;flex-basis:54px}}

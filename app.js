@@ -179,6 +179,21 @@ function drawAvatar(p){
  const url=photoUrl(p),initials=safe(initialsFor(p.name));
  return `<div class="draw-photo" role="img" aria-label="Foto de ${safe(p.name)}">${url?`<img src="${safe(url)}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.hidden=false"><span class="draw-photo-initials" hidden>${initials}</span>`:`<span class="draw-photo-initials">${initials}</span>`}</div>`;
 }
+
+// Resultado compacto: capa cadastrada, título e autoria do MESMO registro.
+function drawBookPanel(book,title){
+ const shownTitle=title||book?.title||'Livro a indicar';
+ const cover=book?coverUrl(book):'';
+ return `<div class="draw-book-panel">
+   <div class="draw-book-cover">
+    ${cover?`<img src="${safe(cover)}" alt="Capa de ${safe(shownTitle)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="draw-book-cover-empty" hidden aria-hidden="true">📖</span>`:'<span class="draw-book-cover-empty" aria-hidden="true">📖</span>'}
+   </div>
+   <div class="draw-book-copy"><strong>${safe(shownTitle)}</strong>
+     ${book?.author?`<span>${safe(book.author)}</span>`:''}
+   </div>
+  </div>`;
+}
+
 function setDrawPerson(p,showName=true){
  const photo=$('rollingPhoto'),name=$('rollingName');
  if(!photo||!name)return;
@@ -896,13 +911,11 @@ function renderPublicLive(){
   const bookTitle=linkedMeeting?meetingTitle(linkedMeeting):(book?.title||'Livro a indicar');
   root.innerHTML=`<div class="eyebrow">${accepted?'SORTEIO CONFIRMADO':'RESULTADO REVELADO'}</div>
    <h2>Temos uma sorteada!</h2>
-   <p class="public-live-context">${safe(title)}</p>
    <div class="public-live-stage revealed">${drawAvatar(winner)}
     <h3>${safe(winner?.name||'Nova anfitriã')}</h3>
-    <p class="public-live-book">${safe(bookTitle)}</p>
-    ${book?.author?`<p class="public-live-author">${safe(book.author)}</p>`:''}
+    ${drawBookPanel(book,bookTitle)}
    </div>
-   <p class="public-live-message">${accepted?'Anfitriã do próximo encontro confirmada':'Aguardando confirmação do aceite'}</p>
+   ${accepted?'':'<p class="public-live-message">Aguardando confirmação do aceite</p>'}
    <div id="liveConfetti" aria-hidden="true"></div>`;
   if(justConfirmed)burstPublicDrawConfetti();
  }
@@ -978,18 +991,13 @@ function renderPublicDraws(){
  }else{
   const person=latest.person;
   const bookTitle=latest.next?meetingTitle(latest.next):(latest.book?.title||'Livro a indicar');
-  const bookAuthor=latest.book?.author||'';
-  const sourceLabel=latest.source?`${meetingTitle(latest.source)} · ${fmt(latest.source.starts_at)}`:'Encontro de origem não identificado';
-  container.innerHTML=`<div class="public-draw-head"><div class="eyebrow">NOSSA PRÓXIMA LEITURA</div><h2>Uma nova história foi escolhida!</h2></div>
-  <div class="public-draw-result">
-   <div class="eyebrow">SORTEADA PARA O ENCONTRO SEGUINTE</div>
+  container.innerHTML=`<div class="public-draw-result public-draw-result-confirmed">
+   <div class="eyebrow">SORTEIO CONFIRMADO</div>
+   <h2>Temos uma sorteada!</h2>
    ${drawAvatar(person)}
    <h3>${safe(person?.name||'Participante')}</h3>
-   <p class="public-draw-book">${safe(bookTitle)}</p>
-   ${bookAuthor?`<p class="public-draw-author">${safe(bookAuthor)}</p>`:''}
-   <span class="public-draw-confirmation">✓ Sorteio confirmado</span>
-  </div>
-  <div class="public-draw-origin"><span>Sorteio realizado durante o encontro</span><strong>${safe(sourceLabel)}</strong></div>`;
+   ${drawBookPanel(latest.book,bookTitle)}
+  </div>`;
  }
  // Mantém o histórico REAL de tentativas que estejam persistidas no banco.
  // Não fabrica registros para os encontros anteriores ao site.
@@ -1042,7 +1050,13 @@ function renderDraws(){
   $('drawHistory').innerHTML=d.map(x=>{let p=participants.find(p=>p.id===x.participant_id),b=books.find(b=>b.id===x.book_id);const reason=x.status==='skipped'&&wasMainHost(p,mid)?'Já foi anfitriã principal':x.status==='skipped'?'Não aceitou / novo sorteio':x.status==='accepted'?'✓ Aceitou':'Aguardando resposta';return `<div class="item draw-history-item"><div><strong>${safe(p?.name||'Participante')}</strong><div class="small">${safe(b?.title||'Livro a indicar')}</div></div><span class="badge ${x.status==='accepted'?'yes':''}">${reason}</span></div>`}).join('');
  }else{$('drawHistory').innerHTML='<div class="empty">Sorteio ainda não realizado.</div>'}
  setDrawPerson(last?participants.find(p=>p.id===last.participant_id):null,true);
- $('rollingBook').textContent=last?(books.find(b=>b.id===last.book_id)?.title||'Livro a indicar'):'';
+ const chosenBook=last?books.find(b=>b.id===last.book_id):null;
+ $('rollingBook').textContent=last?(chosenBook?.title||'Livro a indicar'):'';
+ const adminHeading=$('drawResultHeading'),adminBook=$('drawResultBook');
+ if(adminHeading)adminHeading.hidden=!accepted;
+ const adminDefaultHeading=$('drawDefaultHeading');if(adminDefaultHeading)adminDefaultHeading.hidden=!!accepted;
+ if(adminBook){adminBook.hidden=!accepted;adminBook.innerHTML=accepted?drawBookPanel(chosenBook,chosenBook?.title):'';}
+ $('rollingBook').hidden=!!accepted;
  $('drawDisplay').classList.toggle('accepted',!!accepted);
  $('drawDisplay').classList.remove('drawing');
  $('drawAccepted').hidden=!accepted;
