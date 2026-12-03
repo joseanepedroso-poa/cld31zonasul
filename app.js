@@ -24,7 +24,7 @@ async function load(){if(!db)return;try{[participants,books,meetings,attendance,
 // Compartilha apenas as informações já públicas do encontro, sem envio automático.
 function meetingInviteText(m){
  const date=m.starts_at?new Date(m.starts_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'A definir';
- return `Gurias, nosso próximo encontro do Clube de Leitura d’Elas — Grupo 31 Zona Sul! 📚\n\n📖 Livro: ${meetingTitle(m)}${meetingBook(m)?.author?' — '+meetingBook(m).author:''}\n📅 Data e horário: ${date}\n📍 Local: ${m.place||'A definir'}\n👭 Anfitriãs: ${hostsLabel(m)}\n\nMais informações no site do clube:\nhttps://joseanepedroso-poa.github.io/cld31zonasul/`;
+ return `Gurias, nosso próximo encontro do Clube de Leitura d’Elas — Grupo 31 Zona Sul! 📚\n\n📖 Livro: ${meetingTitle(m)}${meetingBook(m)?.author?' — '+meetingBook(m).author:''}\n📅 Data e horário: ${date}\n📍 Local: ${m.place||'A definir'}\n👭 Anfitriãs: ${hostsLabel(m)}\n\nMais informações no site do clube:\n${meetingLink(m.id)}`;
 }
 async function shareMeeting(id){
  if(!admin)return;
@@ -753,12 +753,14 @@ const reactionOptions=[
  {id:'laugh',emoji:'😂',title:'Me diverti'},
  {id:'think',emoji:'💭',title:'Me fez pensar'}
 ];
-function visitorToken(){
+function visitorToken(meetingId){
+ // Um token por encontro: a leitura pública não permite associar reações entre encontros.
+ const key='clube31_reaction_token_'+meetingId;
  try{
-  let t=localStorage.getItem('clube31_reaction_token');
-  if(!t||!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(t)){t=crypto.randomUUID();localStorage.setItem('clube31_reaction_token',t);}
+  let t=localStorage.getItem(key);
+  if(!t||!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(t)){t=crypto.randomUUID();localStorage.setItem(key,t);}
   return t;
- }catch(_){if(!window.__clube31ReactionToken)window.__clube31ReactionToken=crypto.randomUUID();return window.__clube31ReactionToken;}
+ }catch(_){window.__clube31ReactionTokens??={};return window.__clube31ReactionTokens[meetingId]??=crypto.randomUUID();}
 }
 function meetingLink(id){
  const url=new URL(window.location.href);
@@ -783,7 +785,7 @@ async function loadInteractions(){
 function interactionMarkup(mid){
  if(!interactionsReady)return admin?'<div class="panel"><p class="muted">Reações e mural: a migração v3.7 ainda não está ativa no banco.</p></div>':'';
  const reactions=meetingReactions.filter(r=>r.meeting_id===mid);
- const mine=reactions.find(r=>r.visitor_token===visitorToken());
+ const mine=reactions.find(r=>r.visitor_token===visitorToken(mid));
  const messages=meetingMessages.filter(m=>m.meeting_id===mid);
  const approved=messages.filter(m=>m.status==='approved');
  const pending=admin?messages.filter(m=>m.status==='pending'):[];
@@ -816,7 +818,7 @@ function interactionMarkup(mid){
 }
 async function reactToMeeting(id,reaction,button){
  if(!interactionsReady||!reactionOptions.some(o=>o.id===reaction))return;
- const token=visitorToken();
+ const token=visitorToken(id);
  if(meetingReactions.some(r=>r.meeting_id===id&&r.visitor_token===token))return;
  button.disabled=true;
  try{
