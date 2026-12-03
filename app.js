@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), cfg=window.CLUBE_CONFIG||{};
 const configured=!!(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase);
 const db=configured?window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey):null;
-let admin=false,participants=[],books=[],meetings=[],attendance=[],draws=[],meetingPhotos=[],birthdays=[],currentMeeting=null,rolling=false;
+let admin=false,participants=[],books=[],meetings=[],attendance=[],draws=[],meetingPhotos=[],birthdays=[],meetingGuests=[],guestsAvailable=false,currentMeeting=null,rolling=false;
 let liveSessions=[],liveReady=false,liveChannel=null,livePoll=null,liveTicker=null,liveSignature='';
 const birthdayToday=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',month:'numeric'}).format(new Date());
 let birthdayViewMonth=Number(birthdayToday);
@@ -19,7 +19,7 @@ const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const fmt=x=>x?new Date(x).toLocaleString('pt-BR',{dateStyle:'medium',timeStyle:'short'}):'Data a definir';
 function notify(s,error=false){const el=$('message');el.textContent=s;el.className='notice'+(error?' error':'');el.hidden=false;window.scrollTo({top:0,behavior:'smooth'});}
 async function query(p){const {data,error}=await p;if(error)throw error;return data}
-async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();await loadLiveSessions();render();}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
+async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();await loadLiveSessions();await loadMeetingGuests();render();}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
 // Compartilha apenas as informações já públicas do encontro, sem envio automático.
 function meetingInviteText(m){
  const date=m.starts_at?new Date(m.starts_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'A definir';
@@ -266,6 +266,7 @@ function renderBirthdayMonth(){
  root.innerHTML=`<div class="birthday-header"><div><div class="eyebrow">DATAS PARA CELEBRAR</div><h3><svg class="birthday-heading-icon" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M11 24c-1.3-2.2-5-5.5-5-11a8 8 0 0 1 16 0c0 5.5-3.7 8.8-5 11Z" fill="#da8eaa"/><path d="M24 19c-1.2-2.1-4-4.6-4-9.1a6.5 6.5 0 0 1 13 0c0 4.5-2.8 7-4 9.1Z" fill="#dcb46e"/><path d="m14 25-1 3 3-1-2-2Zm12-5-1 3 3-1-2-2Z" fill="#99667c"/><path d="M14 28c4 4-2 6 3 10M26 23c-4 6 2 8-2 15" fill="none" stroke="#9c7889" stroke-width="1.35" stroke-linecap="round"/><circle cx="34" cy="23" r="1.5" fill="#b895c6"/><circle cx="6" cy="29" r="1.3" fill="#d1a563"/><path d="m34 30 2 2m-2 0 2-2" stroke="#ca8ca1" stroke-width="1.3" stroke-linecap="round"/></svg><span>Aniversariantes de ${safe(month)}</span></h3></div><div class="birthday-month-nav"><button type="button" data-birthday-change="-1" aria-label="Mês anterior" title="Mês anterior">‹</button><button type="button" data-birthday-change="1" aria-label="Próximo mês" title="Próximo mês">›</button></div></div>
  ${items.length?`<div class="birthday-list">${items.map(({participant:p,birthday:b})=>`<div class="birthday-person">${participantAvatar(p)}<div class="birthday-person-caption"><strong>${safe(p.name)}</strong><span class="birthday-date-long">${String(b.birth_day).padStart(2,'0')} de ${safe(month)}</span><span class="birthday-date-short" aria-hidden="true">${String(b.birth_day).padStart(2,'0')} ${safe(month.slice(0,3))}</span></div></div>`).join('')}</div>`:'<p class="muted birthday-empty">Nenhuma aniversariante com data divulgada neste mês.</p>'}`;
 }
+function instagramHandle(s){const h=String(s||'').trim().replace(/^@/,'');return /^[A-Za-z0-9._]{1,30}$/.test(h)?h:'';}
 function renderParticipants(){
  renderBirthdayMonth();
  const visible=admin?participants:participants.filter(p=>p.active);
@@ -274,7 +275,7 @@ function renderParticipants(){
    return `<div class="item participant-item member-card ${admin&&!p.active?'member-inactive':''}"><div class="participant-main member-main">
     ${participantAvatar(p)}
     <div class="member-details">
-      <strong class="member-name">${safe(p.name)}</strong>${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
+      <strong class="member-name">${safe(p.name)}</strong>${instagramHandle(p.instagram)?`<a class="member-instagram" href="https://www.instagram.com/${encodeURIComponent(instagramHandle(p.instagram))}/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de ${safe(p.name)}">@${safe(instagramHandle(p.instagram))}</a>`:''}${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
       ${b?`<div class="member-book"><div class="member-book-cover">${bookCover(b)}</div><div class="member-book-details"><span class="member-book-title">${safe(b.title)}</span>${b.author?`<span class="member-book-author">${safe(b.author)}</span>`:''}${bookStatus(b)}</div></div>`:'<div class="member-empty">Próxima indicação vem aí!</div>'}
       ${memberHosted(p)?'<div class="member-hosted">✦ Já recebeu nosso clube</div>':''}
     </div>
@@ -334,7 +335,7 @@ function refreshParticipantCoverControls(){
 }
 function participantEditor(p){
  if(!admin)return;
- $('participantEditor').hidden=false;$('participantId').value=p?.id||'';$('participantName').value=p?.name||'';
+ $('participantEditor').hidden=false;$('participantId').value=p?.id||'';$('participantName').value=p?.name||'';$('participantInstagram').value=p?.instagram||'';
  const birthday=p?birthdayForParticipant(p.id):null;
  $('participantBirthdayDay').value=birthday?.birth_day||'';
  $('participantBirthdayMonth').value=birthday?.birth_month||'';
@@ -633,6 +634,77 @@ document.body.addEventListener('click',e=>{
 });
 
 
+
+/* v3.6: convidadas não integram participantes nem concorrem aos sorteios. */
+async function loadMeetingGuests(){
+ try{meetingGuests=await query(db.from('meeting_guests').select('*').order('created_at'));guestsAvailable=true;}
+ catch(err){meetingGuests=[];guestsAvailable=false;console.info('Convidadas: executar migration_v36.sql',err.message);}
+}
+function guestSection(meetingId){
+ if(!guestsAvailable)return admin?'<p class="muted">Ative a migração v3.6 no Supabase para cadastrar convidadas.</p>':'';
+ const guests=meetingGuests.filter(g=>g.meeting_id===meetingId);
+ const lines=guests.map(g=>{
+  const inviter=participants.find(p=>p.id===g.invited_by_participant_id);
+  return `<div class="guest-row"><div><strong>${safe(g.name)}</strong><div class="muted">Convidada por ${safe(inviter?.name||'Leitora não encontrada')}</div></div>
+   <div class="guest-status">${g.checked_in?'✓ Presente':g.confirmed?'Confirmada':'Aguardando confirmação'}</div>
+   ${admin?`<div class="guest-actions"><label><input type="checkbox" data-guest-confirmed="${safe(g.id)}" ${g.confirmed?'checked':''}> Confirmou</label>
+    <label><input type="checkbox" data-guest-checkin="${safe(g.id)}" ${g.checked_in?'checked':''} ${!g.confirmed?'disabled':''}> Check-in</label>
+    <button type="button" class="quiet" data-guest-edit="${safe(g.id)}">Editar</button><button type="button" class="quiet" data-guest-delete="${safe(g.id)}">Excluir</button></div>`:''}</div>`;
+ }).join('');
+ const form=admin?`<form class="guest-form" data-guest-form="${safe(meetingId)}">
+  <input type="hidden" name="id" value="">
+  <label>Nome da convidada<input name="name" maxlength="100" required placeholder="Nome da convidada"></label>
+  <label>Convidada por<select name="invited_by" required><option value="">Selecione uma leitora</option>
+   ${participants.filter(p=>p.active).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(p=>`<option value="${safe(p.id)}">${safe(p.name)}</option>`).join('')}</select></label>
+  <div class="guest-form-actions"><button type="submit">Salvar convidada</button><button type="button" class="quiet" data-guest-cancel>Cancelar edição</button></div>
+  </form>`:'';
+ return `<div class="guest-section">${guests.length?`<div class="guest-rows">${lines}</div>`:'<p class="muted">Nenhuma convidada cadastrada para este encontro.</p>'}${form}</div>`;
+}
+async function saveMeetingGuest(form){
+ if(!admin||!guestsAvailable)return;
+ const meetingId=form.dataset.guestForm,id=form.elements.id.value.trim();
+ const name=form.elements.name.value.trim(),invited_by_participant_id=form.elements.invited_by.value;
+ if(!name||name.length>100||!participants.some(p=>p.id===invited_by_participant_id))return alert('Informe o nome e selecione uma leitora responsável pelo convite.');
+ try{
+  if(id)await query(db.from('meeting_guests').update({name,invited_by_participant_id}).eq('id',id));
+  else await query(db.from('meeting_guests').insert({meeting_id:meetingId,name,invited_by_participant_id}));
+  await loadMeetingGuests();renderDetail(meetingId);
+ }catch(err){alert('Não foi possível salvar a convidada: '+err.message);}
+}
+async function updateGuestPresence(id,field,checked){
+ if(!admin)return;
+ const g=meetingGuests.find(x=>x.id===id);if(!g)return;
+ const values=field==='confirmed'&&!checked?{confirmed:false,checked_in:false}:{[field]:checked};
+ if(field==='checked_in'&&checked)values.confirmed=true;
+ try{await query(db.from('meeting_guests').update(values).eq('id',id));await loadMeetingGuests();renderDetail(g.meeting_id);}
+ catch(err){alert('Não foi possível atualizar a presença: '+err.message);}
+}
+document.body.addEventListener('submit',e=>{
+ const form=e.target.closest('[data-guest-form]');if(!form)return;e.preventDefault();saveMeetingGuest(form);
+});
+document.body.addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-guest-edit]');
+ if(edit&&admin){
+  const g=meetingGuests.find(x=>x.id===edit.dataset.guestEdit),form=document.querySelector('[data-guest-form]');
+  if(g&&form){form.elements.id.value=g.id;form.elements.name.value=g.name;form.elements.invited_by.value=g.invited_by_participant_id;form.scrollIntoView({block:'nearest',behavior:'smooth'});}return;
+ }
+ if(e.target.closest('[data-guest-cancel]')){
+  const form=e.target.closest('form');if(form)form.reset();if(form?.elements.id)form.elements.id.value='';return;
+ }
+ const del=e.target.closest('[data-guest-delete]');if(del&&admin){
+  const g=meetingGuests.find(x=>x.id===del.dataset.guestDelete);
+  if(g&&confirm('Excluir a convidada '+g.name+' deste encontro?')){
+   try{await query(db.from('meeting_guests').delete().eq('id',g.id));await loadMeetingGuests();renderDetail(g.meeting_id);}
+   catch(err){alert('Não foi possível excluir: '+err.message);}
+  }
+ }
+});
+document.body.addEventListener('change',e=>{
+ const confirm=e.target.closest('[data-guest-confirmed]'),checkin=e.target.closest('[data-guest-checkin]');
+ if(confirm)updateGuestPresence(confirm.dataset.guestConfirmed,'confirmed',confirm.checked);
+ else if(checkin)updateGuestPresence(checkin.dataset.guestCheckin,'checked_in',checkin.checked);
+});
+
 function renderDetail(id){
  const m=meetings.find(x=>x.id===id);if(!m)return;
  const savedSections=meetingSectionState(id);
@@ -641,7 +713,8 @@ function renderDetail(id){
  const historical=isPastMeeting(m);
  const confirmedCount=a.filter(x=>x.confirmed).length;
  const presentCount=a.filter(x=>x.checked_in).length;
- let detail=`<div class="panel"><div class="meeting-info"><div>${m.card_url?`<img class="meeting-banner" src="${safe(m.card_url)}" alt="Card do encontro">`:'<div class="placeholder">Encontro do Clube</div>'}</div><div><div class="eyebrow">NOSSO ENCONTRO</div><h2>${safe(meetingTitle(m))}</h2><p>${safe(fmt(m.starts_at))}</p><p><strong>Local:</strong> ${safe(m.place||'A definir')}</p>${hostsDetail(m)}${!historical&&admin?`<button type="button" class="invite-button admin-invite-only" data-share-meeting="${safe(id)}" aria-label="Compartilhar convite no WhatsApp" title="Compartilhar convite no WhatsApp"><svg class="whatsapp-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.7a8 8 0 0 1-11.7 7.1L4 20l1.2-4.3A8 8 0 1 1 20 11.7Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9 8.1c-.3-.6-.5-.6-.8-.6-.3 0-.7.1-1 .5-.4.5-.6 1-.4 1.8.4 1.6 2.2 3.4 3.7 4.2 1.4.7 2.4.8 3 .5.5-.2 1-.8 1.1-1.3 0-.2-.1-.3-.4-.5l-1.6-.8c-.3-.1-.4 0-.6.2l-.6.7c-.2.2-.4.2-.7.1-.7-.3-1.6-1-2.1-1.6-.2-.2-.2-.4 0-.6l.5-.6c.2-.2.2-.4.1-.6Z" fill="currentColor"/></svg><span>WhatsApp</span></button>`:''}<p><strong>Confirmadas:</strong> ${confirmedCount} · <strong>Presentes:</strong> ${presentCount}</p>${admin?`<details class="meeting-action-menu"><summary aria-label="Opções de administração do encontro">⋯ Opções</summary><div class="meeting-action-buttons"><button type="button" class="outline" data-edit-meeting="${safe(id)}">Editar encontro</button><button type="button" class="danger" data-delete-meeting="${safe(id)}">Excluir encontro</button></div></details>`:''}</div></div></div>`;
+ const totalGuests=meetingGuests.filter(g=>g.meeting_id===id).length;
+ let detail=`<div class="panel"><div class="meeting-info"><div>${m.card_url?`<img class="meeting-banner" src="${safe(m.card_url)}" alt="Card do encontro">`:'<div class="placeholder">Encontro do Clube</div>'}</div><div><div class="eyebrow">NOSSO ENCONTRO</div><h2>${safe(meetingTitle(m))}</h2><p>${safe(fmt(m.starts_at))}</p><p><strong>Local:</strong> ${safe(m.place||'A definir')}</p>${hostsDetail(m)}${!historical&&admin?`<button type="button" class="invite-button admin-invite-only" data-share-meeting="${safe(id)}" aria-label="Compartilhar convite no WhatsApp" title="Compartilhar convite no WhatsApp"><svg class="whatsapp-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.7a8 8 0 0 1-11.7 7.1L4 20l1.2-4.3A8 8 0 1 1 20 11.7Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9 8.1c-.3-.6-.5-.6-.8-.6-.3 0-.7.1-1 .5-.4.5-.6 1-.4 1.8.4 1.6 2.2 3.4 3.7 4.2 1.4.7 2.4.8 3 .5.5-.2 1-.8 1.1-1.3 0-.2-.1-.3-.4-.5l-1.6-.8c-.3-.1-.4 0-.6.2l-.6.7c-.2.2-.4.2-.7.1-.7-.3-1.6-1-2.1-1.6-.2-.2-.2-.4 0-.6l.5-.6c.2-.2.2-.4.1-.6Z" fill="currentColor"/></svg><span>WhatsApp</span></button>`:''}<p><strong>Confirmadas:</strong> ${confirmedCount} · <strong>Presentes:</strong> ${presentCount}${totalGuests?` · <strong>Convidadas:</strong> ${totalGuests}`:''}</p>${admin?`<details class="meeting-action-menu"><summary aria-label="Opções de administração do encontro">⋯ Opções</summary><div class="meeting-action-buttons"><button type="button" class="outline" data-edit-meeting="${safe(id)}">Editar encontro</button><button type="button" class="danger" data-delete-meeting="${safe(id)}">Excluir encontro</button></div></details>`:''}</div></div></div>`;
  let confirmedSection='';
  if(admin&&historical){
   confirmedSection=`<div class="panel archive-presence"><div class="eyebrow">ENCONTRO ANTERIOR</div><h3>Registro histórico</h3><p class="muted">O check-in está encerrado. Não é necessário cadastrar presenças dos encontros anteriores.</p></div>`;
@@ -672,6 +745,8 @@ function renderDetail(id){
  if(discussion)detail+=meetingAccordion(id,'discussion','Esquenta Literário',discussion,expanded('discussion',true));
  if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));
  detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount})`,confirmedSection,expanded('confirmed',false));
+ const guests=guestSection(id);
+ if(guests)detail+=meetingAccordion(id,'guests',`Convidadas do encontro (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));
  detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));
  $('meetingDetail').innerHTML=detail;
  $('meetingDetail').hidden=false;
@@ -1216,7 +1291,9 @@ $('meetingForm').onsubmit=async e=>{e.preventDefault();try{let old=meetings.find
  const host=$('meetingHost').value.trim(), co_host=$('meetingCoHost').value.trim()||null;
  const hostPerson=participants.find(p=>p.name===host), coHostPerson=participants.find(p=>p.name===co_host);
  const row={title:book?.title||'Livro a definir',book_id:book?.id||null,starts_at:$('meetingDate').value?new Date($('meetingDate').value).toISOString():null,place:$('meetingPlace').value.trim(),host,co_host,host_participant_id:hostPerson?.id||null,co_host_participant_id:coHostPerson?.id||null,card_url};if(row.host&&row.co_host&&row.host===row.co_host)throw Error('Escolha duas integrantes diferentes para anfitriãs.');if(old)await query(db.from('meetings').update(row).eq('id',old.id));else await query(db.from('meetings').insert(row));$('meetingFormPanel').hidden=true;showMeetingScreen('home');await load();notify('Encontro salvo!')}catch(err){notify(err.message,true)}};
-$('participantForm').onsubmit=async e=>{e.preventDefault();if(!admin)return;const btn=$('saveParticipant');btn.disabled=true;try{const id=$('participantId').value;const name=$('participantName').value.trim(),title=$('participantBook').value.trim(),author=$('participantAuthor').value.trim();if(!name)throw Error('Preencha o nome da integrante.');if(author&&!title)throw Error('Informe o título do livro ou deixe também a autoria em branco.');const readByClub=$('participantRead').checked;
+$('participantForm').onsubmit=async e=>{e.preventDefault();if(!admin)return;const btn=$('saveParticipant');btn.disabled=true;try{const id=$('participantId').value;const name=$('participantName').value.trim(),title=$('participantBook').value.trim(),author=$('participantAuthor').value.trim();
+ const instagramRaw=$('participantInstagram').value.trim();const instagram=instagramRaw?instagramHandle(instagramRaw):null;
+ if(instagramRaw&&!instagram)throw Error('Informe um @ válido do Instagram, sem espaços ou link completo.');if(!name)throw Error('Preencha o nome da integrante.');if(author&&!title)throw Error('Informe o título do livro ou deixe também a autoria em branco.');const readByClub=$('participantRead').checked;
  const birthdayDay=$('participantBirthdayDay').value.trim(),birthdayMonth=$('participantBirthdayMonth').value.trim();
  if(Boolean(birthdayDay)!==Boolean(birthdayMonth))throw Error('Preencha o dia e o mês do aniversário ou deixe ambos vazios.');
  const hasBirthday=!!birthdayDay&&!!birthdayMonth;
@@ -1225,7 +1302,7 @@ $('participantForm').onsubmit=async e=>{e.preventDefault();if(!admin)return;cons
  const old=participants.find(p=>p.id===id);const oldBook=bookForParticipant(old);let bookId=oldBook?.id||null;let createdBookId=null;
 if(!title){bookId=null;}else if(!oldBook||oldBook.title!==title||oldBook.author!==author){const existing=books.find(b=>b.title.toLocaleLowerCase('pt-BR')===title.toLocaleLowerCase('pt-BR')&&b.author.toLocaleLowerCase('pt-BR')===author.toLocaleLowerCase('pt-BR'));if(existing){bookId=existing.id;}else{const result=await query(db.from('books').insert({title,author}).select('id').single());bookId=result.id;createdBookId=bookId;}}
 let savedParticipantId=id;
- try{if(old){await query(db.from('participants').update({name,suggested_book_id:bookId}).eq('id',id))}else{const inserted=await query(db.from('participants').insert({name,suggested_book_id:bookId}).select('id').single());savedParticipantId=inserted.id;}}catch(err){if(createdBookId)await db.from('books').delete().eq('id',createdBookId);throw err;}
+ try{if(old){await query(db.from('participants').update({name,suggested_book_id:bookId,instagram}).eq('id',id))}else{const inserted=await query(db.from('participants').insert({name,suggested_book_id:bookId,instagram}).select('id').single());savedParticipantId=inserted.id;}}catch(err){if(createdBookId)await db.from('books').delete().eq('id',createdBookId);throw err;}
  if(hasBirthday){await query(db.from('participant_birthdays').upsert({participant_id:savedParticipantId,birth_day:Number(birthdayDay),birth_month:Number(birthdayMonth),show_public:$('participantBirthdayPublic').checked},{onConflict:'participant_id'}));}
  else if(old&&birthdayForParticipant(id)){await query(db.from('participant_birthdays').delete().eq('participant_id',id));}
 if(bookId&&oldBook?.id===bookId){await query(db.from('books').update({read_by_club:readByClub}).eq('id',bookId));}
