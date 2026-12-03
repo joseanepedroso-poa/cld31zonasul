@@ -935,19 +935,32 @@ function renderDetail(id){
  const photos=galleryMarkup(id);
  const discussion=discussionMarkup(m,true);
  const activityContent=activitiesMarkup(m);
- // Ordem única para os detalhes de qualquer encontro, público ou Admin.
- // A seção de perguntas/atividades é omitida quando não houver conteúdo acessível
- // à pessoa que está consultando. O Admin conserva os formulários de criação.
+ // Encontros anteriores priorizam participação e lembranças; futuros mantêm a ordem atual.
  const expanded=(key,defaultValue)=>Object.hasOwn(savedSections,key)?savedSections[key]:defaultValue;
- if(discussion)detail+=meetingAccordion(id,'discussion','Esquenta Literário',discussion,expanded('discussion',true));
- if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));
  const publicGuestCount=admin?0:meetingGuests.filter(g=>g.meeting_id===id&&g.confirmed).length;
- detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount+publicGuestCount})`,confirmedSection,expanded('confirmed',false));
  const interactive=interactionMarkup(id);
- if(interactive)detail+=meetingAccordion(id,'interactions','Reações e mural das leitoras',interactive,expanded('interactions',true));
  const guests=guestSection(id);
- if(admin&&guests)detail+=meetingAccordion(id,'guests',`Gerenciar convidadas (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));
- detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));
+ const addInteractions=()=>{if(interactive)detail+=meetingAccordion(id,'interactions','Reações e mural das leitoras',interactive,expanded('interactions',true));};
+ const addPhotos=()=>{detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));};
+ const addDiscussion=()=>{if(discussion)detail+=meetingAccordion(id,'discussion','Esquenta Literário',discussion,expanded('discussion',true));};
+ const addConfirmed=()=>{detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount+publicGuestCount})`,confirmedSection,expanded('confirmed',false));};
+ const addActivities=()=>{if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));};
+ const addGuests=()=>{if(admin&&guests)detail+=meetingAccordion(id,'guests',`Gerenciar convidadas (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));};
+ if(historical){
+  addInteractions();
+  addPhotos();
+  addDiscussion();
+  addConfirmed();
+  addActivities();
+  addGuests();
+ }else{
+  addDiscussion();
+  addActivities();
+  addConfirmed();
+  addInteractions();
+  addGuests();
+  addPhotos();
+ }
  $('meetingDetail').innerHTML=detail;
  $('meetingDetail').hidden=false;
  if(admin)renderAttendanceRows();
