@@ -891,3 +891,13 @@ button.member-instagram:focus-visible{outline:2px solid #95627e;outline-offset:3
 .member-instagram svg{flex:0 0 auto}
 .member-instagram>span:not(.instagram-copy-feedback){overflow-wrap:anywhere}
 .instagram-copy-feedback{position:absolute;left:0;top:100%;margin-top:2px;padding:3px 8px;background:#e8f2e9;color:#25604a;font-size:.73rem;font-weight:700;border-radius:7px;white-space:nowrap;z-index:2}
+
+/* v3.6.2 — ação de copiar visível ao lado do Instagram */
+.instagram-copy-action{display:inline-flex;align-items:center;gap:4px;margin-left:3px;padding:3px 7px;border-radius:7px;background:#f4e9ef;border:1px solid #dec4d2;color:#71445e;font-size:.74rem;font-weight:650;white-space:nowrap}
+button.member-instagram:hover .instagram-copy-action{background:#ead4e0;border-color:#cda9bc}
+button.member-instagram{gap:5px;flex-wrap:wrap}
+/* Convidadas confirmadas aparecem ao final da mesma lista pública de leitoras. */
+.public-confirmed-guest{display:flex;align-items:center;gap:10px}
+.confirmed-guest-avatar{width:45px;height:45px;min-width:45px;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px;background:#f1e5eb;border:1px solid #dec2d0;color:#855672;font-size:.58rem;line-height:1.05;font-weight:700}
+.confirmed-guest-detail{display:flex;flex-direction:column;gap:2px;min-width:0}
+.confirmed-guest-detail span{font-size:.75rem;color:#876b7d}

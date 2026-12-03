@@ -300,7 +300,7 @@ function renderParticipants(){
    return `<div class="item participant-item member-card ${admin&&!p.active?'member-inactive':''}"><div class="participant-main member-main">
     ${participantAvatar(p)}
     <div class="member-details">
-      <strong class="member-name">${safe(p.name)}</strong>${instagramHandle(p.instagram)?`<button type="button" class="member-instagram" data-copy-instagram="@${safe(instagramHandle(p.instagram))}" aria-label="Copiar Instagram de ${safe(p.name)}: @${safe(instagramHandle(p.instagram))}" title="Toque para copiar o @"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"></circle></svg><span>@${safe(instagramHandle(p.instagram))}</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button>`:''}${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
+      <strong class="member-name">${safe(p.name)}</strong>${instagramHandle(p.instagram)?`<button type="button" class="member-instagram" data-copy-instagram="@${safe(instagramHandle(p.instagram))}" aria-label="Copiar Instagram de ${safe(p.name)}: @${safe(instagramHandle(p.instagram))}" title="Toque para copiar o @"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"></circle></svg><span>@${safe(instagramHandle(p.instagram))}</span><span class="instagram-copy-action" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg><span>Copiar</span></span></button>`:''}${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
       ${b?`<div class="member-book"><div class="member-book-cover">${bookCover(b)}</div><div class="member-book-details"><span class="member-book-title">${safe(b.title)}</span>${b.author?`<span class="member-book-author">${safe(b.author)}</span>`:''}${bookStatus(b)}</div></div>`:'<div class="member-empty">Próxima indicação vem aí!</div>'}
       ${memberHosted(p)?'<div class="member-hosted">✦ Já recebeu nosso clube</div>':''}
     </div>
@@ -757,8 +757,16 @@ function renderDetail(id){
   </div>`;
  }else{
   const confirmedPeople=a.filter(x=>x.confirmed).map(x=>participants.find(p=>p.id===x.participant_id)).filter(Boolean);
+  const confirmedGuests=meetingGuests.filter(g=>g.meeting_id===id&&g.confirmed)
+   .sort((x,y)=>x.name.localeCompare(y.name,'pt-BR'));
   const empty=historical?'<p class="muted">0 participantes</p>':'<p class="muted">Ainda sem confirmações.</p>';
-  confirmedSection=`<div class="panel"><h3>Leitoras confirmadas (${confirmedPeople.length})</h3><div class="rows confirmed-people">${confirmedPeople.map(p=>`<div class="public-confirmed">${participantAvatar(p)}<strong>${safe(p.name)}</strong></div>`).join('')||empty}</div></div>`;
+  const memberRows=confirmedPeople.map(p=>`<div class="public-confirmed">${participantAvatar(p)}<strong>${safe(p.name)}</strong></div>`).join('');
+  const guestRows=confirmedGuests.map(g=>`<div class="public-confirmed public-confirmed-guest">
+    <span class="confirmed-guest-avatar" aria-label="Convidada">Convidada</span>
+    <div class="confirmed-guest-detail"><strong>${safe(g.name)}</strong><span>Convidada por ${safe(participants.find(p=>p.id===g.invited_by_participant_id)?.name||'uma leitora')}</span></div>
+   </div>`).join('');
+  confirmedSection=`<div class="panel"><h3>Leitoras confirmadas (${confirmedPeople.length+confirmedGuests.length})</h3>
+   <div class="rows confirmed-people">${memberRows+guestRows||empty}</div></div>`;
  }
  const photos=galleryMarkup(id);
  const discussion=discussionMarkup(m,true);
@@ -769,9 +777,10 @@ function renderDetail(id){
  const expanded=(key,defaultValue)=>Object.hasOwn(savedSections,key)?savedSections[key]:defaultValue;
  if(discussion)detail+=meetingAccordion(id,'discussion','Esquenta Literário',discussion,expanded('discussion',true));
  if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));
- detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount})`,confirmedSection,expanded('confirmed',false));
+ const publicGuestCount=admin?0:meetingGuests.filter(g=>g.meeting_id===id&&g.confirmed).length;
+ detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount+publicGuestCount})`,confirmedSection,expanded('confirmed',false));
  const guests=guestSection(id);
- if(guests)detail+=meetingAccordion(id,'guests',`Convidadas do encontro (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));
+ if(admin&&guests)detail+=meetingAccordion(id,'guests',`Gerenciar convidadas (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));
  detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));
  $('meetingDetail').innerHTML=detail;
  $('meetingDetail').hidden=false;
