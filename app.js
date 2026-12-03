@@ -788,31 +788,24 @@ function interactionMarkup(mid){
  const mine=reactions.find(r=>r.visitor_token===visitorToken(mid));
  const messages=meetingMessages.filter(m=>m.meeting_id===mid);
  const approved=messages.filter(m=>m.status==='approved');
- const pending=admin?messages.filter(m=>m.status==='pending'):[];
  const buttons=reactionOptions.map(o=>`<button type="button" class="reaction-button ${mine?.reaction===o.id?'selected':''}" data-meeting-react="${safe(mid)}" data-reaction="${o.id}" ${mine?'disabled title="Você já reagiu neste navegador"':''} aria-label="${o.title}: ${reactions.filter(r=>r.reaction===o.id).length} reações">
    <span class="reaction-emoji" aria-hidden="true">${o.emoji}</span><span>${o.title}</span>
    <strong>${reactions.filter(r=>r.reaction===o.id).length}</strong>
   </button>`).join('');
- const publicMessages=approved.map(m=>`<article class="wall-message"><p>${safe(m.message)}</p><div class="wall-signature">— ${safe(m.author_name)}</div></article>`).join('');
- const queue=admin?`<div class="wall-admin"><h4>Mensagens para aprovar (${pending.length})</h4>
-  ${pending.length?pending.map(m=>`<div class="wall-pending"><p>${safe(m.message)}</p><small>${safe(m.author_name)}</small><div class="actions">
-    <button type="button" data-wall-moderate="${safe(m.id)}" data-wall-status="approved">✓ Aprovar</button>
-    <button type="button" class="outline" data-wall-moderate="${safe(m.id)}" data-wall-status="rejected">Rejeitar</button>
-   </div></div>`).join(''):'<p class="muted">Nenhuma mensagem aguardando aprovação.</p>'}</div>`:'';
+ const publicMessages=approved.map(m=>`<article class="wall-message"><p>${safe(m.message)}</p><div class="wall-signature">— ${safe(m.author_name)}</div>${admin?`<button type="button" class="outline wall-delete-button" data-wall-delete="${safe(m.id)}" aria-label="Excluir comentário de ${safe(m.author_name)}">Excluir comentário</button>`:''}</article>`).join('');
  return `<div class="interactive-meeting">
   <section class="panel meeting-reactions"><h3>Como foi nosso encontro?</h3><p class="muted">Escolha uma reação. Uma por navegador, sem precisar entrar no site.</p>
    <div class="reaction-options">${buttons}</div>
   </section>
   <section class="panel meeting-wall"><div class="eyebrow">NOSSO MURAL</div><h3>Mural das leitoras</h3>
-   <p class="muted">Deixe uma impressão ou um recadinho sobre este encontro. Sua mensagem aparece depois da aprovação da coordenação.</p>
+   <p class="muted">Deixe uma impressão ou um recadinho sobre este encontro. Sua mensagem aparece no mural assim que for enviada.</p>
    <form class="wall-form" data-wall-submit="${safe(mid)}">
     <label>O que você quer compartilhar?<textarea name="message" maxlength="400" minlength="3" required rows="3" placeholder="Uma lembrança, um comentário, uma frase..." ></textarea></label>
     <label>Como quer assinar?<input name="author_name" maxlength="70" minlength="2" required placeholder="Seu nome" autocomplete="name"></label>
     <label class="wall-honey" aria-hidden="true">Deixe vazio<input name="website" tabindex="-1" autocomplete="off"></label>
-    <button type="submit">Enviar para aprovação</button><p class="wall-feedback" data-wall-feedback role="status" aria-live="polite"></p>
+    <button type="submit">Publicar mensagem</button><p class="wall-feedback" data-wall-feedback role="status" aria-live="polite"></p>
    </form>
    ${approved.length?`<h4>Mensagens do encontro (${approved.length})</h4><div class="wall-messages">${publicMessages}</div>`:'<p class="muted wall-empty">O mural ainda não tem mensagens publicadas. Que tal inaugurar?</p>'}
-   ${queue}
   </section>
  </div>`;
 }
@@ -844,17 +837,18 @@ async function submitWallMessage(form){
   localStorage.setItem(key,String(Date.now()));
   await loadInteractions();renderDetail(mid);
   const feedback=document.querySelector('[data-wall-submit="'+mid+'"] [data-wall-feedback]');
-  if(feedback)feedback.textContent='Mensagem enviada! Ela aparecerá após a aprovação da coordenação.';
+  if(feedback)feedback.textContent='Mensagem publicada no mural!';
  }catch(err){form.querySelector('[data-wall-feedback]').textContent='Não foi possível enviar: '+err.message;button.disabled=false;}
  finally{wallSubmitting=false;}
 }
-async function moderateWall(id,status){
- if(!admin||!['approved','rejected'].includes(status))return;
+async function deleteWallMessage(id){
+ if(!admin)return;
  const m=meetingMessages.find(x=>x.id===id);if(!m)return;
+ if(!confirm('Excluir este comentário do mural? Esta ação não pode ser desfeita.'))return;
  try{
-  await query(db.from('meeting_messages').update({status,reviewed_at:new Date().toISOString()}).eq('id',id));
+  await query(db.from('meeting_messages').delete().eq('id',id));
   await loadInteractions();renderDetail(m.meeting_id);
- }catch(err){alert('Não foi possível moderar: '+err.message);}
+ }catch(err){alert('Não foi possível excluir o comentário: '+err.message);}
 }
 function exportMeetingPrint(id){
  if(!admin)return;
@@ -888,8 +882,8 @@ function exportMeetingPrint(id){
 document.body.addEventListener('click',e=>{
  const reaction=e.target.closest('[data-meeting-react]');
  if(reaction){reactToMeeting(reaction.dataset.meetingReact,reaction.dataset.reaction,reaction);return;}
- const mod=e.target.closest('[data-wall-moderate]');
- if(mod){moderateWall(mod.dataset.wallModerate,mod.dataset.wallStatus);return;}
+ const del=e.target.closest('[data-wall-delete]');
+ if(del){deleteWallMessage(del.dataset.wallDelete);return;}
  const copy=e.target.closest('[data-copy-meeting-link]');
  if(copy){copyMeetingLink(copy.dataset.copyMeetingLink,copy);return;}
  const pdf=e.target.closest('[data-print-meeting]');

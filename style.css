@@ -958,3 +958,7 @@ button.member-instagram{gap:5px;flex-wrap:wrap}
 .wall-pending p{white-space:pre-wrap;margin:0 0 6px}
 .wall-pending small{display:block;margin-bottom:8px}
 @media(max-width:540px){.reaction-options{gap:6px}.reaction-button{padding:9px 5px;flex:1 1 90px;flex-direction:column;gap:3px;font-size:.75rem}}
+
+/* v3.7.2 — Mural de publicação imediata e exclusão restrita à Admin */
+.wall-delete-button{display:inline-flex;margin-top:9px;font-size:.79rem;padding:6px 11px}
+.wall-message .wall-signature{display:block}
