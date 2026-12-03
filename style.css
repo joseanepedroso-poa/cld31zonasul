@@ -931,3 +931,30 @@ button.member-instagram{gap:5px;flex-wrap:wrap}
 .draw-display.accepted #drawResultBook{width:100%;max-width:340px}
 .draw-display.accepted #drawResultBook .draw-book-panel{margin-top:14px}
 @media(max-width:450px){.draw-book-panel{width:min(100%,320px);gap:11px;padding:9px 10px}.draw-book-cover{width:54px;height:78px;flex-basis:54px}}
+
+/* v3.7 — Participação leve: reações, mural moderado e exportação */
+.interactive-meeting{display:grid;gap:13px}
+.meeting-reactions h3,.meeting-wall h3{margin:0 0 6px}
+.reaction-options{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.reaction-button{display:flex;gap:7px;align-items:center;justify-content:center;flex:1 1 135px;min-width:0;border:1px solid #dbc2d0;background:#fff9fc;border-radius:14px;padding:12px 10px;color:#68415a;cursor:pointer;font-weight:600;font-size:.84rem}
+.reaction-button strong{border-radius:50px;padding:2px 7px;background:#f0e2e9}
+.reaction-button .reaction-emoji{font-size:1.45rem}
+.reaction-button:hover:not(:disabled){background:#f5e6ee}
+.reaction-button.selected{background:#e5f0e8;border-color:#78a78b;color:#3a6850}
+.reaction-button:disabled{cursor:default;opacity:.85}
+.wall-form{display:grid;gap:12px;margin:16px 0 22px;padding:16px;border-radius:13px;background:#faf3f7}
+.wall-form label{display:grid;gap:6px;font-size:.89rem;font-weight:600}
+.wall-form textarea,.wall-form input{width:100%;box-sizing:border-box}
+.wall-form button{justify-self:start}
+.wall-feedback{margin:0;font-size:.84rem;color:#3d7555}
+.wall-honey{position:absolute!important;left:-99999px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+.wall-messages{display:grid;gap:10px}
+.wall-message{padding:14px 16px;background:#f8f1f5;border-left:3px solid #b47f9a;border-radius:9px;overflow-wrap:anywhere}
+.wall-message p{margin:0 0 6px;white-space:pre-wrap}
+.wall-signature{color:#78566e;font-size:.86rem;font-weight:600}
+.wall-admin{border-top:1px solid #eadde4;padding-top:16px;margin-top:15px}
+.wall-admin h4{margin:0 0 10px}
+.wall-pending{background:#fff6e7;border:1px solid #ead9b8;padding:12px;border-radius:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.wall-pending p{white-space:pre-wrap;margin:0 0 6px}
+.wall-pending small{display:block;margin-bottom:8px}
+@media(max-width:540px){.reaction-options{gap:6px}.reaction-button{padding:9px 5px;flex:1 1 90px;flex-direction:column;gap:3px;font-size:.75rem}}

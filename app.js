@@ -4,6 +4,7 @@ const configured=!!(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase
 const db=configured?window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey):null;
 let admin=false,participants=[],books=[],meetings=[],attendance=[],draws=[],meetingPhotos=[],birthdays=[],meetingGuests=[],guestsAvailable=false,currentMeeting=null,rolling=false;
 let liveSessions=[],liveReady=false,liveChannel=null,livePoll=null,liveTicker=null,liveSignature='';
+let meetingReactions=[],meetingMessages=[],interactionsReady=false,deepLinkOpened=false;
 const birthdayToday=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',month:'numeric'}).format(new Date());
 let birthdayViewMonth=Number(birthdayToday);
 const birthdayMonthNames=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -19,7 +20,7 @@ const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const fmt=x=>x?new Date(x).toLocaleString('pt-BR',{dateStyle:'medium',timeStyle:'short'}):'Data a definir';
 function notify(s,error=false){const el=$('message');el.textContent=s;el.className='notice'+(error?' error':'');el.hidden=false;window.scrollTo({top:0,behavior:'smooth'});}
 async function query(p){const {data,error}=await p;if(error)throw error;return data}
-async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();await loadLiveSessions();await loadMeetingGuests();render();}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
+async function load(){if(!db)return;try{[participants,books,meetings,attendance,draws,meetingPhotos,birthdays]=await Promise.all([query(db.from('participants').select('*').order('name')),query(db.from('books').select('*').order('title')),query(db.from('meetings').select('*').order('starts_at',{ascending:false})),query(db.from('attendance').select('*')),query(db.from('draws').select('*').order('created_at')),query(db.from('meeting_photos').select('*').order('created_at',{ascending:true})),query(db.from('participant_birthdays').select('*'))]);await loadDiscussion();await loadClubActivities();await loadLiveSessions();await loadMeetingGuests();await loadInteractions();render();if(!deepLinkOpened){deepLinkOpened=true;const target=new URLSearchParams(location.search).get('encontro');if(target&&meetings.some(m=>m.id===target)){switchTab('encontros');openMeetingScreen(target);}}}catch(e){notify('Não foi possível carregar os dados: '+e.message,true)}}
 // Compartilha apenas as informações já públicas do encontro, sem envio automático.
 function meetingInviteText(m){
  const date=m.starts_at?new Date(m.starts_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'A definir';
@@ -745,6 +746,158 @@ document.body.addEventListener('change',e=>{
  else if(checkin)updateGuestPresence(checkin.dataset.guestCheckin,'checked_in',checkin.checked);
 });
 
+
+/* Versão 3.7: reações anônimas, mural moderado e exportação de encontros. */
+const reactionOptions=[
+ {id:'heart',emoji:'❤️',title:'Amei'},
+ {id:'laugh',emoji:'😂',title:'Me diverti'},
+ {id:'think',emoji:'💭',title:'Me fez pensar'}
+];
+function visitorToken(){
+ try{
+  let t=localStorage.getItem('clube31_reaction_token');
+  if(!t||!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(t)){t=crypto.randomUUID();localStorage.setItem('clube31_reaction_token',t);}
+  return t;
+ }catch(_){if(!window.__clube31ReactionToken)window.__clube31ReactionToken=crypto.randomUUID();return window.__clube31ReactionToken;}
+}
+function meetingLink(id){
+ const url=new URL(window.location.href);
+ url.searchParams.set('encontro',id);url.hash='';
+ return url.toString();
+}
+async function copyMeetingLink(id,button){
+ const link=meetingLink(id);
+ try{await navigator.clipboard.writeText(link);if(button){const label=button.textContent;button.textContent='✓ Link copiado';setTimeout(()=>{if(button.isConnected)button.textContent=label;},2100);}}
+ catch(_){window.prompt('Copie o link direto para este encontro:',link);}
+}
+async function loadInteractions(){
+ if(!db)return;
+ try{
+  const [reactions,messages]=await Promise.all([
+   query(db.from('meeting_reactions').select('id,meeting_id,visitor_token,reaction')),
+   query(db.from('meeting_messages').select('id,meeting_id,author_name,message,status,created_at').order('created_at',{ascending:false}))
+  ]);
+  meetingReactions=reactions||[];meetingMessages=messages||[];interactionsReady=true;
+ }catch(err){interactionsReady=false;console.warn('Ative a migração v3.7 no Supabase:',err.message);}
+}
+function interactionMarkup(mid){
+ if(!interactionsReady)return admin?'<div class="panel"><p class="muted">Reações e mural: a migração v3.7 ainda não está ativa no banco.</p></div>':'';
+ const reactions=meetingReactions.filter(r=>r.meeting_id===mid);
+ const mine=reactions.find(r=>r.visitor_token===visitorToken());
+ const messages=meetingMessages.filter(m=>m.meeting_id===mid);
+ const approved=messages.filter(m=>m.status==='approved');
+ const pending=admin?messages.filter(m=>m.status==='pending'):[];
+ const buttons=reactionOptions.map(o=>`<button type="button" class="reaction-button ${mine?.reaction===o.id?'selected':''}" data-meeting-react="${safe(mid)}" data-reaction="${o.id}" ${mine?'disabled title="Você já reagiu neste navegador"':''} aria-label="${o.title}: ${reactions.filter(r=>r.reaction===o.id).length} reações">
+   <span class="reaction-emoji" aria-hidden="true">${o.emoji}</span><span>${o.title}</span>
+   <strong>${reactions.filter(r=>r.reaction===o.id).length}</strong>
+  </button>`).join('');
+ const publicMessages=approved.map(m=>`<article class="wall-message"><p>${safe(m.message)}</p><div class="wall-signature">— ${safe(m.author_name)}</div></article>`).join('');
+ const queue=admin?`<div class="wall-admin"><h4>Mensagens para aprovar (${pending.length})</h4>
+  ${pending.length?pending.map(m=>`<div class="wall-pending"><p>${safe(m.message)}</p><small>${safe(m.author_name)}</small><div class="actions">
+    <button type="button" data-wall-moderate="${safe(m.id)}" data-wall-status="approved">✓ Aprovar</button>
+    <button type="button" class="outline" data-wall-moderate="${safe(m.id)}" data-wall-status="rejected">Rejeitar</button>
+   </div></div>`).join(''):'<p class="muted">Nenhuma mensagem aguardando aprovação.</p>'}</div>`:'';
+ return `<div class="interactive-meeting">
+  <section class="panel meeting-reactions"><h3>Como foi nosso encontro?</h3><p class="muted">Escolha uma reação. Uma por navegador, sem precisar entrar no site.</p>
+   <div class="reaction-options">${buttons}</div>
+  </section>
+  <section class="panel meeting-wall"><div class="eyebrow">NOSSO MURAL</div><h3>Mural das leitoras</h3>
+   <p class="muted">Deixe uma impressão ou um recadinho sobre este encontro. Sua mensagem aparece depois da aprovação da coordenação.</p>
+   <form class="wall-form" data-wall-submit="${safe(mid)}">
+    <label>O que você quer compartilhar?<textarea name="message" maxlength="400" minlength="3" required rows="3" placeholder="Uma lembrança, um comentário, uma frase..." ></textarea></label>
+    <label>Como quer assinar?<input name="author_name" maxlength="70" minlength="2" required placeholder="Seu nome" autocomplete="name"></label>
+    <label class="wall-honey" aria-hidden="true">Deixe vazio<input name="website" tabindex="-1" autocomplete="off"></label>
+    <button type="submit">Enviar para aprovação</button><p class="wall-feedback" data-wall-feedback role="status" aria-live="polite"></p>
+   </form>
+   ${approved.length?`<h4>Mensagens do encontro (${approved.length})</h4><div class="wall-messages">${publicMessages}</div>`:'<p class="muted wall-empty">O mural ainda não tem mensagens publicadas. Que tal inaugurar?</p>'}
+   ${queue}
+  </section>
+ </div>`;
+}
+async function reactToMeeting(id,reaction,button){
+ if(!interactionsReady||!reactionOptions.some(o=>o.id===reaction))return;
+ const token=visitorToken();
+ if(meetingReactions.some(r=>r.meeting_id===id&&r.visitor_token===token))return;
+ button.disabled=true;
+ try{
+  await query(db.from('meeting_reactions').insert({meeting_id:id,visitor_token:token,reaction}));
+  await loadInteractions();renderDetail(id);
+ }catch(err){
+  alert(err.code==='23505'?'Este navegador já registrou uma reação para o encontro.':'Não foi possível registrar a reação: '+err.message);
+  await loadInteractions();renderDetail(id);
+ }
+}
+let wallSubmitting=false;
+async function submitWallMessage(form){
+ if(wallSubmitting||!interactionsReady)return;
+ const mid=form.dataset.wallSubmit;
+ const name=form.elements.author_name.value.trim(),message=form.elements.message.value.trim();
+ if(form.elements.website.value)return;
+ if(name.length<2||name.length>70||message.length<3||message.length>400)return;
+ const key='clube31_wall_last_'+mid,last=Number(localStorage.getItem(key)||0);
+ if(Date.now()-last<60000){form.querySelector('[data-wall-feedback]').textContent='Você já enviou uma mensagem recentemente. Tente novamente em alguns instantes.';return;}
+ const button=form.querySelector('button[type=submit]');wallSubmitting=true;button.disabled=true;
+ try{
+  await query(db.from('meeting_messages').insert({meeting_id:mid,author_name:name,message}));
+  localStorage.setItem(key,String(Date.now()));
+  await loadInteractions();renderDetail(mid);
+  const feedback=document.querySelector('[data-wall-submit="'+mid+'"] [data-wall-feedback]');
+  if(feedback)feedback.textContent='Mensagem enviada! Ela aparecerá após a aprovação da coordenação.';
+ }catch(err){form.querySelector('[data-wall-feedback]').textContent='Não foi possível enviar: '+err.message;button.disabled=false;}
+ finally{wallSubmitting=false;}
+}
+async function moderateWall(id,status){
+ if(!admin||!['approved','rejected'].includes(status))return;
+ const m=meetingMessages.find(x=>x.id===id);if(!m)return;
+ try{
+  await query(db.from('meeting_messages').update({status,reviewed_at:new Date().toISOString()}).eq('id',id));
+  await loadInteractions();renderDetail(m.meeting_id);
+ }catch(err){alert('Não foi possível moderar: '+err.message);}
+}
+function exportMeetingPrint(id){
+ if(!admin)return;
+ const m=meetings.find(x=>x.id===id);if(!m)return;
+ const popup=window.open('','_blank');
+ if(!popup){alert('Permita a abertura da janela para imprimir ou salvar o PDF.');return;}
+ const book=meetingBook(m);
+ const confirmed=attendance.filter(a=>a.meeting_id===id&&a.confirmed)
+  .map(a=>participants.find(p=>p.id===a.participant_id)?.name).filter(Boolean).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const guests=meetingGuests.filter(g=>g.meeting_id===id&&g.confirmed).map(g=>g.name+' (convidada)').sort();
+ const msgs=meetingMessages.filter(x=>x.meeting_id===id&&x.status==='approved');
+ const react=meetingReactions.filter(x=>x.meeting_id===id);
+ const images=meetingPhotos.filter(x=>x.meeting_id===id).slice(0,12);
+ const photoHtml=images.map(x=>`<img src="${safe(meetingPhotoUrl(x))}" alt="Momento do encontro">`).join('');
+ const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${safe(meetingTitle(m))} — Grupo 31</title>
+ <style>body{font-family:Arial,sans-serif;color:#483344;max-width:820px;margin:35px auto;padding:0 22px;line-height:1.5}h1,h2{color:#764a65}h1{font-size:28px}h2{font-size:20px;border-bottom:1px solid #dfccd6;padding-bottom:6px;margin-top:27px}header{display:flex;align-items:center;gap:20px}header img{width:65px}small{color:#876e7d}section{break-inside:avoid}.cover{width:95px;float:right;margin:0 0 10px 12px}li{margin:4px 0}.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gallery img{width:100%;height:160px;object-fit:cover;border-radius:6px}blockquote{border-left:3px solid #a46a88;padding-left:14px;margin:12px 0}.printbar{padding:13px;background:#f5eaf0;border-radius:10px;margin-bottom:25px}button{background:#754d66;border:0;color:white;padding:10px 17px;border-radius:6px;cursor:pointer}footer{margin-top:30px;border-top:1px solid #dcc9d4;padding-top:12px;font-size:12px;color:#8d7484}@media print{.printbar{display:none}body{margin:0;max-width:none}.gallery img{height:130px}@page{margin:17mm}}</style></head>
+ <body><div class="printbar"><button onclick="window.print()">Imprimir / salvar como PDF</button> <span>Na impressora, escolha “Salvar como PDF”.</span></div>
+ <header><img src="${safe(new URL('logo.png',location.href).href)}" alt=""><div><small>Clube de Leitura d'Elas • Grupo 31 Zona Sul</small><h1>${safe(meetingTitle(m))}</h1></div></header>
+ ${book&&coverUrl(book)?`<img class="cover" src="${safe(coverUrl(book))}" alt="Capa do livro">`:''}
+ <p><strong>Autoria:</strong> ${safe(book?.author||'Não informada')}<br>
+ <strong>Data:</strong> ${safe(fmt(m.starts_at))}<br><strong>Local:</strong> ${safe(m.place||'A definir')}<br>
+ <strong>Anfitriãs:</strong> ${safe(hostsLabel(m))}</p>
+ <section><h2>Leitoras confirmadas (${confirmed.length+guests.length})</h2>
+ ${confirmed.length+guests.length?`<ul>${[...confirmed,...guests].map(n=>`<li>${safe(n)}</li>`).join('')}</ul>`:'<p>Sem confirmações registradas.</p>'}</section>
+ <section><h2>Reações</h2><p>${reactionOptions.map(o=>o.emoji+' '+o.title+': '+react.filter(x=>x.reaction===o.id).length).join(' • ')}</p></section>
+ ${msgs.length?`<section><h2>Mural das leitoras</h2>${msgs.map(x=>`<blockquote>${safe(x.message)}<br><small>— ${safe(x.author_name)}</small></blockquote>`).join('')}</section>`:''}
+ ${photoHtml?`<section><h2>Momentos do encontro</h2><div class="gallery">${photoHtml}</div></section>`:''}
+ <footer>Registro do encontro • ${safe(meetingLink(id))}</footer></body></html>`;
+ popup.document.open();popup.document.write(html);popup.document.close();popup.focus();
+}
+document.body.addEventListener('click',e=>{
+ const reaction=e.target.closest('[data-meeting-react]');
+ if(reaction){reactToMeeting(reaction.dataset.meetingReact,reaction.dataset.reaction,reaction);return;}
+ const mod=e.target.closest('[data-wall-moderate]');
+ if(mod){moderateWall(mod.dataset.wallModerate,mod.dataset.wallStatus);return;}
+ const copy=e.target.closest('[data-copy-meeting-link]');
+ if(copy){copyMeetingLink(copy.dataset.copyMeetingLink,copy);return;}
+ const pdf=e.target.closest('[data-print-meeting]');
+ if(pdf){exportMeetingPrint(pdf.dataset.printMeeting);}
+});
+document.body.addEventListener('submit',e=>{
+ const form=e.target.closest('[data-wall-submit]');if(!form)return;
+ e.preventDefault();submitWallMessage(form);
+});
+
 function renderDetail(id){
  const m=meetings.find(x=>x.id===id);if(!m)return;
  const savedSections=meetingSectionState(id);
@@ -754,7 +907,7 @@ function renderDetail(id){
  const confirmedCount=a.filter(x=>x.confirmed).length;
  const presentCount=a.filter(x=>x.checked_in).length;
  const totalGuests=meetingGuests.filter(g=>g.meeting_id===id).length;
- let detail=`<div class="panel"><div class="meeting-info"><div>${m.card_url?`<img class="meeting-banner" src="${safe(m.card_url)}" alt="Card do encontro">`:'<div class="placeholder">Encontro do Clube</div>'}</div><div><div class="eyebrow">NOSSO ENCONTRO</div><h2>${safe(meetingTitle(m))}</h2><p>${safe(fmt(m.starts_at))}</p><p><strong>Local:</strong> ${safe(m.place||'A definir')}</p>${hostsDetail(m)}${!historical&&admin?`<button type="button" class="invite-button admin-invite-only" data-share-meeting="${safe(id)}" aria-label="Compartilhar convite no WhatsApp" title="Compartilhar convite no WhatsApp"><svg class="whatsapp-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.7a8 8 0 0 1-11.7 7.1L4 20l1.2-4.3A8 8 0 1 1 20 11.7Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9 8.1c-.3-.6-.5-.6-.8-.6-.3 0-.7.1-1 .5-.4.5-.6 1-.4 1.8.4 1.6 2.2 3.4 3.7 4.2 1.4.7 2.4.8 3 .5.5-.2 1-.8 1.1-1.3 0-.2-.1-.3-.4-.5l-1.6-.8c-.3-.1-.4 0-.6.2l-.6.7c-.2.2-.4.2-.7.1-.7-.3-1.6-1-2.1-1.6-.2-.2-.2-.4 0-.6l.5-.6c.2-.2.2-.4.1-.6Z" fill="currentColor"/></svg><span>WhatsApp</span></button>`:''}<p><strong>Confirmadas:</strong> ${confirmedCount} · <strong>Presentes:</strong> ${presentCount}${totalGuests?` · <strong>Convidadas:</strong> ${totalGuests}`:''}</p>${admin?`<details class="meeting-action-menu"><summary aria-label="Opções de administração do encontro">⋯ Opções</summary><div class="meeting-action-buttons"><button type="button" class="outline" data-edit-meeting="${safe(id)}">Editar encontro</button><button type="button" class="danger" data-delete-meeting="${safe(id)}">Excluir encontro</button></div></details>`:''}</div></div></div>`;
+ let detail=`<div class="panel"><div class="meeting-info"><div>${m.card_url?`<img class="meeting-banner" src="${safe(m.card_url)}" alt="Card do encontro">`:'<div class="placeholder">Encontro do Clube</div>'}</div><div><div class="eyebrow">NOSSO ENCONTRO</div><h2>${safe(meetingTitle(m))}</h2><p>${safe(fmt(m.starts_at))}</p><p><strong>Local:</strong> ${safe(m.place||'A definir')}</p>${hostsDetail(m)}${!historical&&admin?`<button type="button" class="invite-button admin-invite-only" data-share-meeting="${safe(id)}" aria-label="Compartilhar convite no WhatsApp" title="Compartilhar convite no WhatsApp"><svg class="whatsapp-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.7a8 8 0 0 1-11.7 7.1L4 20l1.2-4.3A8 8 0 1 1 20 11.7Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9 8.1c-.3-.6-.5-.6-.8-.6-.3 0-.7.1-1 .5-.4.5-.6 1-.4 1.8.4 1.6 2.2 3.4 3.7 4.2 1.4.7 2.4.8 3 .5.5-.2 1-.8 1.1-1.3 0-.2-.1-.3-.4-.5l-1.6-.8c-.3-.1-.4 0-.6.2l-.6.7c-.2.2-.4.2-.7.1-.7-.3-1.6-1-2.1-1.6-.2-.2-.2-.4 0-.6l.5-.6c.2-.2.2-.4.1-.6Z" fill="currentColor"/></svg><span>WhatsApp</span></button>`:''}<p><strong>Confirmadas:</strong> ${confirmedCount} · <strong>Presentes:</strong> ${presentCount}${totalGuests?` · <strong>Convidadas:</strong> ${totalGuests}`:''}</p>${admin?`<details class="meeting-action-menu"><summary aria-label="Opções de administração do encontro">⋯ Opções</summary><div class="meeting-action-buttons"><button type="button" class="outline" data-edit-meeting="${safe(id)}">Editar encontro</button><button type="button" class="outline" data-copy-meeting-link="${safe(id)}">Copiar link direto</button><button type="button" class="outline" data-print-meeting="${safe(id)}">Exportar / PDF</button><button type="button" class="danger" data-delete-meeting="${safe(id)}">Excluir encontro</button></div></details>`:''}</div></div></div>`;
  let confirmedSection='';
  if(admin&&historical){
   confirmedSection=`<div class="panel archive-presence"><div class="eyebrow">ENCONTRO ANTERIOR</div><h3>Registro histórico</h3><p class="muted">O check-in está encerrado. Não é necessário cadastrar presenças dos encontros anteriores.</p></div>`;
@@ -794,6 +947,8 @@ function renderDetail(id){
  if(activityContent)detail+=meetingAccordion(id,'activities','Nossa Roda Literária',activityContent,expanded('activities',true));
  const publicGuestCount=admin?0:meetingGuests.filter(g=>g.meeting_id===id&&g.confirmed).length;
  detail+=meetingAccordion(id,'confirmed',`Leitoras confirmadas (${confirmedCount+publicGuestCount})`,confirmedSection,expanded('confirmed',false));
+ const interactive=interactionMarkup(id);
+ if(interactive)detail+=meetingAccordion(id,'interactions','Reações e mural das leitoras',interactive,expanded('interactions',true));
  const guests=guestSection(id);
  if(admin&&guests)detail+=meetingAccordion(id,'guests',`Gerenciar convidadas (${meetingGuests.filter(g=>g.meeting_id===id).length})`,guests,expanded('guests',false));
  detail+=meetingAccordion(id,'photos','Momentos do nosso encontro',photos,expanded('photos',meetingPhotos.some(p=>p.meeting_id===id)));
