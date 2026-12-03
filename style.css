@@ -883,3 +883,11 @@ body.activity-projection-open{overflow:hidden}
 .guest-form input,.guest-form select{max-width:100%;width:100%}
 .guest-form-actions{grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap}
 @media(max-width:650px){.guest-form{grid-template-columns:1fr}.guest-row{align-items:flex-start}}
+
+/* v3.6.1 — Instagram visível e copiável, sem link externo */
+button.member-instagram{display:inline-flex;position:relative;align-items:center;gap:5px;background:transparent;border:0;box-shadow:none;min-height:27px;padding:2px 4px 2px 0;text-align:left;font:inherit;font-size:.83rem;font-weight:600;color:#95627e;cursor:pointer;max-width:100%;overflow:visible}
+button.member-instagram:hover{color:#6c3c59;background:transparent;text-decoration:none}
+button.member-instagram:focus-visible{outline:2px solid #95627e;outline-offset:3px;border-radius:4px}
+.member-instagram svg{flex:0 0 auto}
+.member-instagram>span:not(.instagram-copy-feedback){overflow-wrap:anywhere}
+.instagram-copy-feedback{position:absolute;left:0;top:100%;margin-top:2px;padding:3px 8px;background:#e8f2e9;color:#25604a;font-size:.73rem;font-weight:700;border-radius:7px;white-space:nowrap;z-index:2}

@@ -267,6 +267,31 @@ function renderBirthdayMonth(){
  ${items.length?`<div class="birthday-list">${items.map(({participant:p,birthday:b})=>`<div class="birthday-person">${participantAvatar(p)}<div class="birthday-person-caption"><strong>${safe(p.name)}</strong><span class="birthday-date-long">${String(b.birth_day).padStart(2,'0')} de ${safe(month)}</span><span class="birthday-date-short" aria-hidden="true">${String(b.birth_day).padStart(2,'0')} ${safe(month.slice(0,3))}</span></div></div>`).join('')}</div>`:'<p class="muted birthday-empty">Nenhuma aniversariante com data divulgada neste mês.</p>'}`;
 }
 function instagramHandle(s){const h=String(s||'').trim().replace(/^@/,'');return /^[A-Za-z0-9._]{1,30}$/.test(h)?h:'';}
+
+/* Instagram público: toque para copiar o @, sem sair da página. */
+document.body.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-copy-instagram]');if(!button)return;
+ const handle=button.dataset.copyInstagram;
+ if(!/^@[A-Za-z0-9._]{1,30}$/.test(handle))return;
+ let copied=false;
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(handle);copied=true;}}catch(_){}
+ if(!copied){
+  const field=document.createElement('textarea');
+  field.value=handle;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';
+  document.body.appendChild(field);field.select();field.setSelectionRange(0,field.value.length);
+  try{copied=document.execCommand('copy');}catch(_){}field.remove();
+ }
+ if(copied){
+  const tip=button.querySelector('.instagram-copy-feedback');
+  if(tip)tip.remove();
+  const status=document.createElement('span');status.className='instagram-copy-feedback';status.textContent='Copiado!';
+  button.appendChild(status);
+  setTimeout(()=>{if(status.isConnected)status.remove();},1800);
+ }else{
+  window.prompt('Copie o Instagram:',handle);
+ }
+});
+
 function renderParticipants(){
  renderBirthdayMonth();
  const visible=admin?participants:participants.filter(p=>p.active);
@@ -275,7 +300,7 @@ function renderParticipants(){
    return `<div class="item participant-item member-card ${admin&&!p.active?'member-inactive':''}"><div class="participant-main member-main">
     ${participantAvatar(p)}
     <div class="member-details">
-      <strong class="member-name">${safe(p.name)}</strong>${instagramHandle(p.instagram)?`<a class="member-instagram" href="https://www.instagram.com/${encodeURIComponent(instagramHandle(p.instagram))}/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de ${safe(p.name)}">@${safe(instagramHandle(p.instagram))}</a>`:''}${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
+      <strong class="member-name">${safe(p.name)}</strong>${instagramHandle(p.instagram)?`<button type="button" class="member-instagram" data-copy-instagram="@${safe(instagramHandle(p.instagram))}" aria-label="Copiar Instagram de ${safe(p.name)}: @${safe(instagramHandle(p.instagram))}" title="Toque para copiar o @"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"></circle></svg><span>@${safe(instagramHandle(p.instagram))}</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button>`:''}${admin&&!p.active?'<span class="inactive-badge">Desativada</span>':''}
       ${b?`<div class="member-book"><div class="member-book-cover">${bookCover(b)}</div><div class="member-book-details"><span class="member-book-title">${safe(b.title)}</span>${b.author?`<span class="member-book-author">${safe(b.author)}</span>`:''}${bookStatus(b)}</div></div>`:'<div class="member-empty">Próxima indicação vem aí!</div>'}
       ${memberHosted(p)?'<div class="member-hosted">✦ Já recebeu nosso clube</div>':''}
     </div>
