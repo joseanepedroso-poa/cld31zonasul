@@ -799,13 +799,13 @@ function interactionMarkup(mid){
   </section>
   <section class="panel meeting-wall"><div class="eyebrow">NOSSO MURAL</div><h3>Mural das leitoras</h3>
    <p class="muted">Deixe uma impressão ou um recadinho sobre este encontro. Sua mensagem aparece no mural assim que for enviada.</p>
+   ${approved.length?`<h4>Mensagens do encontro (${approved.length})</h4><div class="wall-messages">${publicMessages}</div>`:'<p class="muted wall-empty">O mural ainda não tem mensagens publicadas. Que tal inaugurar?</p>'}
    <form class="wall-form" data-wall-submit="${safe(mid)}">
     <label>O que você quer compartilhar?<textarea name="message" maxlength="400" minlength="3" required rows="3" placeholder="Uma lembrança, um comentário, uma frase..." ></textarea></label>
     <label>Como quer assinar?<input name="author_name" maxlength="70" minlength="2" required placeholder="Seu nome" autocomplete="name"></label>
     <label class="wall-honey" aria-hidden="true">Deixe vazio<input name="website" tabindex="-1" autocomplete="off"></label>
     <button type="submit">Publicar mensagem</button><p class="wall-feedback" data-wall-feedback role="status" aria-live="polite"></p>
    </form>
-   ${approved.length?`<h4>Mensagens do encontro (${approved.length})</h4><div class="wall-messages">${publicMessages}</div>`:'<p class="muted wall-empty">O mural ainda não tem mensagens publicadas. Que tal inaugurar?</p>'}
   </section>
  </div>`;
 }
