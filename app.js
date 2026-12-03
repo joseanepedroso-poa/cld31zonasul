@@ -226,6 +226,103 @@ function celebrateDraw(){
 function hostsLabel(m){const h=participants.find(p=>p.id===m.host_participant_id)?.name||m.host||'A definir';const co=participants.find(p=>p.id===m.co_host_participant_id)?.name||m.co_host;return co?`${h} e ${co}`:h}
 function hostsDetail(m){const h=participants.find(p=>p.id===m.host_participant_id)?.name||m.host||'A definir';const co=participants.find(p=>p.id===m.co_host_participant_id)?.name||m.co_host;return `<p><strong>Anfitriã sorteada:</strong> ${safe(h)}</p>${co?`<p><strong>Anfitriã convidada:</strong> ${safe(co)}</p>`:''}`}
 function meetingCard(m,featured=false){const count=attendance.filter(a=>a.meeting_id===m.id&&a.confirmed).length;return `<article class="meeting-card ${featured?'featured':''}">${m.card_url?`<img src="${safe(m.card_url)}" alt="Card de divulgação do encontro" loading="lazy">`:'<div class="placeholder">Card do encontro em breve</div>'}<div class="content"><div class="eyebrow">${featured?'PRÓXIMA LEITURA':'ENCONTRO'}</div><div class="meeting-title-share"><h3>${safe(meetingTitle(m))}</h3>${featured&&admin?`<button type="button" class="invite-button admin-invite-only" data-share-meeting="${safe(m.id)}" aria-label="Compartilhar convite no WhatsApp" title="Compartilhar convite no WhatsApp"><svg class="whatsapp-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.7a8 8 0 0 1-11.7 7.1L4 20l1.2-4.3A8 8 0 1 1 20 11.7Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/><path d="M9 8.1c-.3-.6-.5-.6-.8-.6-.3 0-.7.1-1 .5-.4.5-.6 1-.4 1.8.4 1.6 2.2 3.4 3.7 4.2 1.4.7 2.4.8 3 .5.5-.2 1-.8 1.1-1.3 0-.2-.1-.3-.4-.5l-1.6-.8c-.3-.1-.4 0-.6.2l-.6.7c-.2.2-.4.2-.7.1-.7-.3-1.6-1-2.1-1.6-.2-.2-.2-.4 0-.6l.5-.6c.2-.2.2-.4.1-.6Z" fill="currentColor"/></svg></button>`:''}</div><div class="meta">${safe(fmt(m.starts_at))}<br>Anfitriãs: ${safe(hostsLabel(m))}<br>${safe(m.place||'Local a definir')}</div>${featured&&(!m.starts_at||!m.place||!m.card_url)?'<div class="soon">Em breve, mais informações sobre o encontro.</div>':''}<button class="outline ${featured?'featured-details-button':''}" data-open="${safe(m.id)}">${featured?'Saiba mais sobre o encontro <span class="featured-details-arrow" aria-hidden="true">→</span>':'Ver detalhes'}</button></div></article>`}
+
+/* v4.0 — Início Vivo: últimos momentos, próximo encontro e novidades reais. */
+function homeDate(value){
+ if(!value)return 'Data a definir';
+ return new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'short',year:'numeric'}).format(new Date(value));
+}
+function homePicture(src,alt,extra=''){
+ return src?`<img src="${safe(src)}" alt="${safe(alt)}" loading="lazy" decoding="async" ${extra}>`:'';
+}
+function homeRecentCard(m){
+ const pictures=meetingPhotos.filter(p=>p.meeting_id===m.id);
+ const messages=meetingMessages.filter(x=>x.meeting_id===m.id&&x.status==='approved');
+ const reactions=meetingReactions.filter(x=>x.meeting_id===m.id);
+ const latest=messages[0];
+ const cover=coverUrl(meetingBook(m));
+ const mainPhoto=pictures.at(-1);
+ const media=mainPhoto?meetingPhotoUrl(mainPhoto):(m.card_url||cover);
+ return `<article class="alive-recent">
+   <div class="alive-recent-top"><div><span class="alive-eyebrow">ACABAMOS DE VIVER</span><h2>${safe(meetingTitle(m))}</h2><p>${safe(homeDate(m.starts_at))} · Nosso último encontro</p></div></div>
+   ${media?`<button type="button" class="alive-recent-image" data-home-open="${safe(m.id)}" data-home-section="photos" aria-label="Abrir as fotos do último encontro">${homePicture(media,'Registro do encontro de '+meetingTitle(m))}<span>Rever este encontro</span></button>`:'<div class="alive-media-empty">Uma história para lembrar</div>'}
+   <div class="alive-recent-body">
+    <div class="alive-metrics" aria-label="Reações do encontro">
+      ${reactionOptions.map(o=>`<button type="button" data-home-open="${safe(m.id)}" data-home-section="interactions" class="alive-metric" title="Ver e deixar reações">${o.emoji} <strong>${reactions.filter(r=>r.reaction===o.id).length}</strong></button>`).join('')}
+      <button type="button" data-home-open="${safe(m.id)}" data-home-section="photos" class="alive-photo-count">Fotos <strong>${pictures.length}</strong></button>
+    </div>
+    ${latest?`<button class="alive-message" type="button" data-home-open="${safe(m.id)}" data-home-section="interactions"><span>RECADO NO MURAL</span><strong>“${safe(latest.message.length>115?latest.message.slice(0,112)+'…':latest.message)}”</strong><small>— ${safe(latest.author_name)}</small></button>`:'<button class="alive-message alive-message-empty" type="button" data-home-open="'+safe(m.id)+'" data-home-section="interactions"><span>MURAL DAS LEITORAS</span><strong>Deixe o primeiro recado sobre este encontro!</strong></button>'}
+    ${pictures.length>1?`<div class="alive-thumbs" aria-label="Prévia das fotos">${pictures.slice(-3).reverse().map(photo=>`<button type="button" data-home-open="${safe(m.id)}" data-home-section="photos" aria-label="Ver fotos do encontro">${homePicture(meetingPhotoUrl(photo),'Foto do encontro')}</button>`).join('')}</div>`:''}
+    <button type="button" class="alive-button alive-button-primary" data-home-open="${safe(m.id)}" data-home-section="interactions">Ver reações, fotos e recados <span aria-hidden="true">→</span></button>
+   </div>
+  </article>`;
+}
+function homeUpcomingCard(m){
+ if(!m)return `<article class="alive-next alive-next-empty"><div class="alive-eyebrow">NOSSA PRÓXIMA HISTÓRIA</div><h2>Próximo encontro em preparação</h2><p>Assim que a próxima leitura for marcada, você vai encontrá-la aqui.</p></article>`;
+ const b=meetingBook(m),cover=coverUrl(b);
+ return `<article class="alive-next">
+  <div class="alive-eyebrow">NOSSA PRÓXIMA HISTÓRIA</div>
+  <div class="alive-next-grid">
+   ${cover?`<div class="alive-next-cover">${homePicture(cover,'Capa de '+meetingTitle(m))}</div>`:m.card_url?`<div class="alive-next-cover">${homePicture(m.card_url,'Card do próximo encontro')}</div>`:'<div class="alive-next-cover alive-cover-placeholder" aria-hidden="true">📖</div>'}
+   <div class="alive-next-info">
+    <h2>${safe(meetingTitle(m))}</h2>
+    ${b?.author?`<p class="alive-author">${safe(b.author)}</p>`:''}
+    <p><strong>${safe(homeDate(m.starts_at))}</strong></p>
+    <p>${safe(m.place||'Local a definir')}</p>
+    <p class="alive-hosts">Anfitriã(s): ${safe(hostsLabel(m))}</p>
+   </div>
+  </div>
+  <button type="button" class="alive-button alive-button-secondary" data-home-open="${safe(m.id)}">Ver o próximo encontro <span aria-hidden="true">→</span></button>
+ </article>`;
+}
+function homeNewsMarkup(){
+ // Somente eventos efetivamente registrados; inclui link direto para o encontro.
+ const events=[
+  ...meetingMessages.filter(x=>x.status==='approved').map(x=>({date:x.created_at,meetingId:x.meeting_id,kind:'interactions',icon:'💬',title:'Recado no mural',desc:'Um novo comentário foi publicado'})),
+  ...meetingPhotos.map(x=>({date:x.created_at,meetingId:x.meeting_id,kind:'photos',icon:'📷',title:'Foto adicionada',desc:'Um novo momento para rever'})),
+  ...meetingReactions.map(x=>({date:x.created_at,meetingId:x.meeting_id,kind:'interactions',icon:'❤️',title:'Nova reação',desc:'Uma leitora reagiu ao encontro'}))
+ ].filter(x=>x.date&&meetings.some(m=>m.id===x.meetingId)&&Number.isFinite(Date.parse(x.date)))
+ .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+ // Reações/fotos em sequência são reunidas na mesma novidade para não dominar o painel.
+ const unique=[],seen=new Set();
+ for(const x of events){
+  const key=x.meetingId+'|'+x.kind+'|'+x.title;
+  if(seen.has(key))continue;seen.add(key);unique.push(x);
+  if(unique.length>=3)break;
+ }
+ if(!unique.length)return '<p class="alive-no-news">Assim que tiverem novos recados, fotos e reações, eles aparecerão aqui.</p>';
+ return `<div class="alive-news-items">${unique.map(x=>{const m=meetings.find(m=>m.id===x.meetingId);
+  return `<button type="button" class="alive-news-item" data-home-open="${safe(x.meetingId)}" data-home-section="${x.kind}">
+    <span class="alive-news-icon" aria-hidden="true">${x.icon}</span>
+    <span class="alive-news-copy"><strong>${safe(x.title)}</strong><small>${safe(meetingTitle(m))} · ${safe(x.desc)}</small></span>
+    <span class="alive-news-arrow" aria-hidden="true">›</span>
+  </button>`;
+ }).join('')}</div>`;
+}
+function homeAliveMarkup(previous,next){
+ const recent=previous?homeRecentCard(previous):'<div class="alive-empty">Nosso primeiro encontro aparecerá aqui depois que acontecer.</div>';
+ return `<div class="alive-home">
+   ${recent}
+   ${homeUpcomingCard(next)}
+   <section class="alive-news" aria-label="Novidades do clube">
+    <div class="alive-news-heading"><div class="alive-eyebrow">O CLUBE NÃO PARA</div><h2>Aconteceu por aqui</h2></div>
+    ${homeNewsMarkup()}
+   </section>
+  </div>`;
+}
+function openHomeMeeting(mid,section){
+ if(!meetings.some(x=>x.id===mid))return;
+ openMeetingScreen(mid);
+ if(section){
+  const node=Array.from(document.querySelectorAll('#meetingDetail details[data-meeting-section]')).find(el=>el.dataset.meetingSection===section);
+  if(node){node.open=true;requestAnimationFrame(()=>node.scrollIntoView({behavior:'smooth',block:'start'}));}
+ }
+}
+document.body.addEventListener('click',event=>{
+ const button=event.target.closest('[data-home-open]');
+ if(button)openHomeMeeting(button.dataset.homeOpen,button.dataset.homeSection||'');
+});
+
 function renderMeetings(){
  const selectedMeeting=$('drawMeeting').value;
  const future=meetings.filter(isUpcoming).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
@@ -233,7 +330,7 @@ function renderMeetings(){
  const featured=future[0]||unscheduled[0]||null;
  const previous=meetings.filter(isPastMeeting).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at));
  const planned=[...future.filter(m=>m.id!==featured?.id),...unscheduled.filter(m=>m.id!==featured?.id)];
- $('meetingCards').innerHTML=featured?meetingCard(featured,true):'<div class="empty"><strong>Próximo encontro em preparação</strong><p>Assim que o livro ou a anfitriã forem cadastrados, as informações aparecerão aqui.</p></div>';
+ $('meetingCards').innerHTML=homeAliveMarkup(previous[0]||null,featured);
  $('pastMeetings').innerHTML=`${planned.length?`<button type="button" class="meeting-list-link" data-meeting-go="planned"><span><strong>Outros encontros planejados</strong><small>${planned.length} ${planned.length===1?'encontro':'encontros'}</small></span><span aria-hidden="true">›</span></button>`:''}<button type="button" class="meeting-list-link" data-meeting-go="past"><span><strong>Encontros anteriores</strong><small>${previous.length} ${previous.length===1?'encontro registrado':'encontros registrados'}</small></span><span aria-hidden="true">›</span></button>`;
  if(meetingScreen==='past'||meetingScreen==='planned')renderMeetingArchive(meetingScreen);
  $('drawMeeting').innerHTML=meetings.map(m=>`<option value="${safe(m.id)}">${safe(meetingTitle(m))} · ${safe(fmt(m.starts_at))}</option>`).join('');
@@ -776,7 +873,7 @@ async function loadInteractions(){
  if(!db)return;
  try{
   const [reactions,messages]=await Promise.all([
-   query(db.from('meeting_reactions').select('id,meeting_id,visitor_token,reaction')),
+   query(db.from('meeting_reactions').select('id,meeting_id,visitor_token,reaction,created_at')),
    query(db.from('meeting_messages').select('id,meeting_id,author_name,message,status,created_at').order('created_at',{ascending:false}))
   ]);
   meetingReactions=reactions||[];meetingMessages=messages||[];interactionsReady=true;
@@ -816,7 +913,7 @@ async function reactToMeeting(id,reaction,button){
  button.disabled=true;
  try{
   await query(db.from('meeting_reactions').insert({meeting_id:id,visitor_token:token,reaction}));
-  await loadInteractions();renderDetail(id);
+  await loadInteractions();renderMeetings();renderDetail(id);
  }catch(err){
   alert(err.code==='23505'?'Este navegador já registrou uma reação para o encontro.':'Não foi possível registrar a reação: '+err.message);
   await loadInteractions();renderDetail(id);
@@ -835,7 +932,7 @@ async function submitWallMessage(form){
  try{
   await query(db.from('meeting_messages').insert({meeting_id:mid,author_name:name,message}));
   localStorage.setItem(key,String(Date.now()));
-  await loadInteractions();renderDetail(mid);
+  await loadInteractions();renderMeetings();renderDetail(mid);
   const feedback=document.querySelector('[data-wall-submit="'+mid+'"] [data-wall-feedback]');
   if(feedback)feedback.textContent='Mensagem publicada no mural!';
  }catch(err){form.querySelector('[data-wall-feedback]').textContent='Não foi possível enviar: '+err.message;button.disabled=false;}
@@ -847,7 +944,7 @@ async function deleteWallMessage(id){
  if(!confirm('Excluir este comentário do mural? Esta ação não pode ser desfeita.'))return;
  try{
   await query(db.from('meeting_messages').delete().eq('id',id));
-  await loadInteractions();renderDetail(m.meeting_id);
+  await loadInteractions();renderMeetings();renderDetail(m.meeting_id);
  }catch(err){alert('Não foi possível excluir o comentário: '+err.message);}
 }
 function exportMeetingPrint(id){
